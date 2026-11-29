@@ -1,133 +1,148 @@
-import tkinter as tk
-from tkinter import messagebox
-import random
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кликер</title>
+<style>
+  body { margin:0; padding:0; background:#1a1a2e; color:#fff; font-family:Arial,sans-serif;
+         display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  h1 { margin:20px 0 10px; }
+  #score { font-size:48px; font-weight:bold; color:#ffd700; }
+  #cps { font-size:20px; margin-bottom:24px; opacity:.85; }
+  .main-button { width:220px; height:220px; border-radius:50%;
+    background:linear-gradient(135deg,#e94560,#c7183b); border:6px solid #fff;
+    cursor:pointer; font-size:64px; line-height:1;
+    box-shadow:0 0 20px rgba(233,69,96,.5); transition:transform .1s;
+    user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+  .main-button:active { transform:scale(.95); }
+  .shop { max-width:400px; width:100%; margin-top:30px; }
+  .upgrade-item { display:flex; justify-content:space-between; align-items:center;
+    background:#16213e; padding:12px; margin-bottom:8px; border-radius:8px; }
+  .upgrade-info h3 { margin:0 0 4px; }
+  .upgrade-info p { margin:0; opacity:.8; }
+  .buy-btn { padding:8px 16px; background:#4cc9f0; border:none; border-radius:6px;
+    cursor:pointer; font-weight:bold; }
+  .buy-btn:disabled { background:#555; cursor:not-allowed; }
+  #effectsLayer { position:fixed; inset:0; pointer-events:none; z-index:5; }
+  .effect { position:absolute; color:#ffd700; font-weight:bold; font-size:24px;
+    animation:floatUp 1s ease-out forwards; }
+  @keyframes floatUp { 0%{transform:translateY(0);opacity:1} 100%{transform:translateY(-80px);opacity:0} }
+  #errBox { display:none; margin-top:16px; padding:10px; background:#5c1a1a;
+    border-radius:8px; color:#ffb3b3; font-size:14px; max-width:400px; white-space:pre-wrap; }
+</style>
+</head>
+<body>
 
-class CasinoGame:
-    def __init__(self, root):
-        self.root = root
-        self.root.title("🎰 Казино: Угадай число")
-        self.root.geometry("400x500")
-        self.root.resizable(False, False)
-        self.root.configure(bg="#2E2E2E")
+<h1>Кликер</h1>
+<div id="score">0</div>
+<div id="cps">Автокликов в секунду: 0</div>
 
-        self.balance = 1000  # Начальный баланс
-        self.bet = 0
-        self.selected_number = None
+<button id="clickBtn" class="main-button">💎</button>
 
-        self.create_widgets()
+<div class="shop">
+  <h2>Магазин улучшений</h2>
+  <div class="upgrade-item" data-type="click">
+    <div class="upgrade-info">
+      <h3>+1 клик за нажатие</h3>
+      <p>Цена: <span class="price">10</span> монет</p>
+    </div>
+    <button class="buy-btn">Купить</button>
+  </div>
+  <div class="upgrade-item" data-type="auto">
+    <div class="upgrade-info">
+      <h3>Автоклик +1/сек</h3>
+      <p>Цена: <span class="price">15</span> монет</p>
+    </div>
+    <button class="buy-btn">Купить</button>
+  </div>
+</div>
 
-    def create_widgets(self):
-        # Заголовок
-        title = tk.Label(self.root, text="🎰 КАЗИНО 🎰", font=("Arial", 24, "bold"),
-                         fg="gold", bg="#2E2E2E")
-        title.pack(pady=20)
+<div id="effectsLayer"></div>
+<div id="errBox"></div>
 
-        # Баланс
-        self.balance_label = tk.Label(self.root, text=f"💰 Баланс: {self.balance} ₽",
-                                      font=("Arial", 16), fg="white", bg="#2E2E2E")
-        self.balance_label.pack(pady=10)
+<script>
+// Любая ошибка появится красным блоком на странице
+window.onerror = function (msg) {
+  var box = document.getElementById('errBox');
+  box.style.display = 'block';
+  box.textContent = 'Ошибка: ' + msg;
+};
 
-        # Поле для ставки
-        bet_frame = tk.Frame(self.root, bg="#2E2E2E")
-        bet_frame.pack(pady=10)
+var state = { score: 0, clickPower: 1, autoClick: 0, costs: { click: 10, auto: 15 } };
 
-        tk.Label(bet_frame, text="Ставка:", font=("Arial", 14), fg="white",
-                 bg="#2E2E2E").pack(side=tk.LEFT, padx=5)
+// Загрузка прогресса
+try {
+  var saved = JSON.parse(localStorage.getItem('clickerSave') || 'null');
+  if (saved && typeof saved.score === 'number') {
+    state.score = saved.score;
+    state.clickPower = saved.clickPower || 1;
+    state.autoClick = saved.autoClick || 0;
+    state.costs = saved.costs || state.costs;
+  }
+} catch (e) {}
 
-        self.bet_entry = tk.Entry(bet_frame, font=("Arial", 14), width=10, justify="center")
-        self.bet_entry.pack(side=tk.LEFT, padx=5)
+var scoreEl = document.getElementById('score'),
+    cpsEl = document.getElementById('cps'),
+    btn = document.getElementById('clickBtn'),
+    effects = document.getElementById('effectsLayer');
 
-        # Выбор числа
-        tk.Label(self.root, text="Выберите число (1-10):", font=("Arial", 14),
-                 fg="white", bg="#2E2E2E").pack(pady=10)
+function save() {
+  try { localStorage.setItem('clickerSave', JSON.stringify(state)); } catch (e) {}
+}
 
-        numbers_frame = tk.Frame(self.root, bg="#2E2E2E")
-        numbers_frame.pack(pady=5)
+function updateUI() {
+  scoreEl.textContent = Math.floor(state.score);
+  cpsEl.textContent = 'Автокликов в секунду: ' + state.autoClick;
+  document.querySelectorAll('.upgrade-item').forEach(function (item) {
+    var type = item.getAttribute('data-type');
+    item.querySelector('.price').textContent = state.costs[type];
+    var b = item.querySelector('.buy-btn');
+    var enough = state.score >= state.costs[type];
+    b.disabled = !enough;
+    b.textContent = enough ? 'Купить' : 'Не хватает монет';
+  });
+}
 
-        self.number_buttons = []
-        for i in range(1, 11):
-            btn = tk.Button(numbers_frame, text=str(i), font=("Arial", 12, "bold"),
-                            width=4, height=2, bg="#4A4A4A", fg="white",
-                            command=lambda n=i: self.select_number(n))
-            btn.grid(row=0, column=i-1, padx=2, pady=2)
-            self.number_buttons.append(btn)
+btn.addEventListener('click', function (e) {
+  state.score += state.clickPower;
+  var d = document.createElement('div');
+  d.className = 'effect';
+  d.textContent = '+' + state.clickPower;
+  d.style.left = (e.clientX || window.innerWidth / 2) + 'px';
+  d.style.top = (e.clientY || window.innerHeight / 2) + 'px';
+  effects.appendChild(d);
+  setTimeout(function () { d.remove(); }, 1000);
+  updateUI();
+  save();
+});
 
-        # Кнопка игры
-        self.play_button = tk.Button(self.root, text="🎲 ИГРАТЬ", font=("Arial", 16, "bold"),
-                                     bg="gold", fg="black", width=20, height=2,
-                                     command=self.play)
-        self.play_button.pack(pady=20)
+document.querySelectorAll('.upgrade-item').forEach(function (item) {
+  item.querySelector('.buy-btn').addEventListener('click', function () {
+    var type = item.getAttribute('data-type');
+    if (state.score < state.costs[type]) return;
+    state.score -= state.costs[type];
+    if (type === 'click') {
+      state.clickPower++;
+      state.costs.click = Math.floor(state.costs.click * 1.5);
+    } else {
+      state.autoClick++;
+      state.costs.auto = Math.floor(state.costs.auto * 1.5);
+    }
+    updateUI();
+    save();
+  });
+});
 
-        # Результат
-        self.result_label = tk.Label(self.root, text="", font=("Arial", 14, "bold"),
-                                     fg="white", bg="#2E2E2E", wraplength=350)
-        self.result_label.pack(pady=10)
+setInterval(function () {
+  if (state.autoClick > 0) {
+    state.score += state.autoClick;
+    updateUI();
+    save();
+  }
+}, 1000);
 
-        # Информация о выигрыше
-        info = tk.Label(self.root, text="Угадаешь число — получишь x5 от ставки!",
-                        font=("Arial", 10), fg="gray", bg="#2E2E2E")
-        info.pack(pady=5)
-
-    def select_number(self, number):
-        self.selected_number = number
-        for i, btn in enumerate(self.number_buttons, start=1):
-            if i == number:
-                btn.config(bg="gold", fg="black")
-            else:
-                btn.config(bg="#4A4A4A", fg="white")
-
-    def play(self):
-        # Проверка ставки
-        try:
-            bet = int(self.bet_entry.get())
-        except ValueError:
-            messagebox.showerror("Ошибка", "Введите корректную ставку!")
-            return
-
-        if bet <= 0:
-            messagebox.showerror("Ошибка", "Ставка должна быть больше 0!")
-            return
-
-        if bet > self.balance:
-            messagebox.showerror("Ошибка", "Недостаточно средств!")
-            return
-
-        if self.selected_number is None:
-            messagebox.showerror("Ошибка", "Выберите число!")
-            return
-
-        # Списываем ставку
-        self.balance -= bet
-
-        # Генерируем выигрышное число
-        winning_number = random.randint(1, 10)
-
-        # Проверяем результат
-        if self.selected_number == winning_number:
-            win = bet * 5
-            self.balance += win
-            self.result_label.config(
-                text=f"🎉 ПОБЕДА! Выпало число {winning_number}!\nВы выиграли {win} ₽!",
-                fg="gold"
-            )
-        else:
-            self.result_label.config(
-                text=f"😢 Выпало число {winning_number}. Вы проиграли {bet} ₽.",
-                fg="red"
-            )
-
-        # Обновляем баланс
-        self.balance_label.config(text=f"💰 Баланс: {self.balance} ₽")
-
-        # Проверка на проигрыш
-        if self.balance <= 0:
-            messagebox.showinfo("Игра окончена", "Вы проиграли все деньги! Пополните баланс.")
-            self.balance = 1000
-            self.balance_label.config(text=f"💰 Баланс: {self.balance} ₽")
-
-if __name__ == "__main__":
-    root = tk.Tk()
-    game = CasinoGame(root)
-    root.mainloop()
-timurhuesos
-            gg.l
+updateUI();
+</script>
+</body>
+</html>
