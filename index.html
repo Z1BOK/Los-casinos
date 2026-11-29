@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>GOLDA MOBILE (демо)</title>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background: #111; color: #fff; font-family: Arial, sans-serif; }
+        #gameCanvas { display: block; }
+        #ui { position: absolute; top: 10px; left: 10px; z-index: 10; }
+        button { padding: 8px 16px; margin: 5px; background: #333; color: white; border: none; cursor: pointer; }
+        button:hover { background: #555; }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui">
+        <div>Здоровье: <span id="health">100</span></div>
+        <div>Патроны: <span id="ammo">30</span> / <span id="reserve">90</span></div>
+        <button onclick="restartGame()">Начать заново</button>
+    </div>
+
+    <script>
+        // Получаем canvas и контекст для рисования
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Игровые переменные
+        let player = { x: 5, y: 5, angle: 0, health: 100, ammo: 30, reserve: 90 };
+        let enemies = [{ x: 15, y: 15, health: 20 }];
+        let keys = {};
+        let gameRunning = true;
+
+        // Обработка нажатий клавиш
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        // Основной игровой цикл
+        function gameLoop() {
+            if (!gameRunning) return;
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Обновление состояния игры
+        function update() {
+            // Движение игрока (WASD)
+            if (keys['w']) { player.x += Math.cos(player.angle) * 0.1; player.y += Math.sin(player.angle) * 0.1; }
+            if (keys['s']) { player.x -= Math.cos(player.angle) * 0.1; player.y -= Math.sin(player.angle) * 0.1; }
+            if (keys['a']) { player.x += Math.sin(player.angle) * 0.1; player.y -= Math.cos(player.angle) * 0.1; }
+            if (keys['d']) { player.x -= Math.sin(player.angle) * 0.1; player.y += Math.cos(player.angle) * 0.1; }
+
+            // Поворот (мышь/стрелки)
+            player.angle += (keys['ArrowLeft'] ? -0.05 : 0) + (keys['ArrowRight'] ? 0.05 : 0);
+
+            // Стрельба (пробел)
+            if (keys[' '] && player.ammo > 0) {
+                player.ammo--;
+                // Простая логика попадания по врагу
+                enemies.forEach(enemy => {
+                    const dist = Math.sqrt((enemy.x - player.x)**2 + (enemy.y - player.y)**2);
+                    if (dist < 1) enemy.health -= 10;
+                });
+                keys[' '] = false; // Однократное нажатие
+            }
+
+            // Перезарядка (R)
+            if (keys['r'] && player.reserve > 0) {
+                const reload = Math.min(30 - player.ammo, player.reserve);
+                player.ammo += reload;
+                player.reserve -= reload;
+                keys['r'] = false;
+            }
+
+            // Удаление убитых врагов
+            enemies = enemies.filter(e => e.health > 0);
+
+            // Обновление UI
+            document.getElementById('health').textContent = player.health;
+            document.getElementById('ammo').textContent = player.ammo;
+            document.getElementById('reserve').textContent = player.reserve;
+
+            // Конец игры
+            if (player.health <= 0 || enemies.length === 0) {
+                gameRunning = false;
+                alert(enemies.length === 0 ? "Победа!" : "Игра окончена!");
+            }
+        }
+
+        // Отрисовка сцены
+        function draw() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Рисуем игрока (точка)
+            ctx.fillStyle = 'red';
+            ctx.beginPath();
+            ctx.arc(canvas.width/2, canvas.height/2, 5, 0, Math.PI*2);
+            ctx.fill();
+
+            // Рисуем врагов (квадраты)
+            enemies.forEach(enemy => {
+                const screenX = (enemy.x - player.x) * 20 + canvas.width/2;
+                const screenY = (enemy.y - player.y) * 20 + canvas.height/2;
+                ctx.fillStyle = 'green';
+                ctx.fillRect(screenX - 10, screenY - 10, 20, 20);
+            });
+
+            // Прицел
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(canvas.width/2 - 10, canvas.height/2);
+            ctx.lineTo(canvas.width/2 + 10, canvas.height/2);
+            ctx.moveTo(canvas.width/2, canvas.height/2 - 10);
+            ctx.lineTo(canvas.width/2, canvas.height/2 + 10);
+            ctx.stroke();
+        }
+
+        // Перезапуск игры
+        function restartGame() {
+            player = { x: 5, y: 5, angle: 0, health: 100, ammo: 30, reserve: 90 };
+            enemies = [{ x: 15, y: 15, health: 20 }];
+            gameRunning = true;
+            gameLoop();
+        }
+
+        // Запуск игры
+        restartGame();
+    </script>
+</body>
+</html>
