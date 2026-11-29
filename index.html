@@ -1,514 +1,173 @@
-<script>
-// ================= GOLDA MOBILE =================
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-let W,H;
-function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight;}
-addEventListener('resize',resize);resize();
-
-// ---- МАЛЕНЬКАЯ КАРТА 12x12 ----
-const MAPS=[
- {name:'СКЛАД',grid:[
-"111111111111",
-"100010000001",
-"101000101001",
-"101011010101",
-"100010000001",
-"110000110101",
-"100110010001",
-"100100011101",
-"100010000001",
-"101100010111",
-"100010000001",
-"111111111111"]},
- {name:'ПОДВАЛ',grid:[
-"111111111111",
-"100000000001",
-"101111111001",
-"101000000101",
-"101011110101",
-"100010010101",
-"111010010111",
-"100010000001",
-"100000000101",
-"101000000101",
-"100111000001",
-"111111111111"]},
- {name:'АРЕНА',grid:[
-"111111111111",
-"100000000001",
-"101111111101",
-"101000000101",
-"101011110101",
-"100010000001",
-"100011110001",
-"101000000101",
-"100000000001",
-"101000000101",
-"101111111101",
-"111111111111"]},
- {name:'ЛЕСНАЯ БАЗА',theme:{sky1:'#7ec0ee',sky2:'#cfe9ff',gr1:'#4a8a3c',gr2:'#20401a'},grid:[
-"111111111111111111111111",
-"100000000000000000000001",
-"100000000000000000020001",
-"100200000000000000000001",
-"100000000000000020000001",
-"100000020000000000000001",
-"100000000002000000002001",
-"100020000000000000000001",
-"100000000000000000000001",
-"100000000000000000000001",
-"100000000000000000000001",
-"100000000000000020020001",
-"100000000000200000000001",
-"100200000000011111111101",
-"100000000000010000000101",
-"100000000200010000000101",
-"100000000000000000000001",
-"100000000000000000000001",
-"100000000000010000000101",
-"100000000002010000000101",
-"100000000000011111111101",
-"100000020000000000000001",
-"100000000000000020020001",
-"111111111111111111111111"]}
-];
-
-let curMap=0;
-try{const _m=+localStorage.getItem('golda_map');if(_m>=0&&_m<MAPS.length)curMap=_m;}catch(e){}
-let MAP=MAPS[curMap].grid,MW=MAP[0].length,MH=MAP.length;
-function setMap(i){
- curMap=(i+MAPS.length)%MAPS.length;
- MAP=MAPS[curMap].grid;MW=MAP[0].length;MH=MAP.length;
- try{localStorage.setItem('golda_map',curMap);}catch(e){}
- const b=document.getElementById('bMap');
- if(b)b.textContent='КАРТА: '+MAPS[curMap].name;
-}
-function tile(x,y){if(x<0||y<0||x>=MW||y>=MH)return 1;return +MAP[y][x];}
-
-// ---- ОРУЖИЕ ----
-const WEAPONS=[
- {name:'ПИСТОЛЕТ', dmg:8,  rate:0.38, spread:0.012, auto:false, price:0,   flash:22},
- {name:'НОЖ',      dmg:45, rate:0.42, spread:0,     auto:false, price:100, melee:true, reach:1.7},
- {name:'УЗИ',      dmg:4,  rate:0.09, spread:0.055, auto:true,  price:350, flash:18},
- {name:'ДИГЛ',     dmg:32, rate:0.6,  spread:0.01,  auto:false, price:550, flash:34, kick:26},
- {name:'АКР',      dmg:7,  rate:0.14, spread:0.028, auto:true,  price:800, flash:24}];
-
-// ---- КЕЙСЫ ----
-const TIERS=[[1,2],[3],[4]]; // группы оружия по редкости
-const CASES=[
- {name:'ОБЫЧНЫЙ КЕЙС', price:200, color:'#9fb2c8', glow:'rgba(159,178,200,.45)',
-  desc:'Дешёвый кейс: деньги, гранаты, шанс на НОЖ и УЗИ, обычный скин',
-  table:[
-   {t:'money',v:50, w:22},{t:'money',v:150,w:12},{t:'nade',n:2,w:24},
-   {t:'weapon',tier:0,w:28},{t:'skin',rar:0,w:11},{t:'wskin',rar:1,w:4}]},
- {name:'РЕДКИЙ КЕЙС', price:450, color:'#4cc2ff', glow:'rgba(76,194,255,.45)',
-  desc:'Шанс на ДИГЛ или АКР, редкий скин, деньги и гранаты',
-  table:[
-   {t:'money',v:150,w:18},{t:'money',v:400,w:9},{t:'nade',n:3,w:15},
-   {t:'weapon',tier:1,w:24},{t:'weapon',tier:2,w:17},{t:'skin',rar:0,w:5},{t:'skin',rar:1,w:9},{t:'wskin',rar:1,w:7}]},
- {name:'ЛЮКС КЕЙС', price:900, color:'#ffd23f', glow:'rgba(255,210,63,.5)',
-  desc:'Дорогой кейс: крупные суммы, высокий шанс на АКР и легендарный скин',
-  table:[
-   {t:'money',v:500, w:23},{t:'money',v:1200,w:9},{t:'nade',n:5,w:12},
-   {t:'weapon',tier:1,w:13},{t:'weapon',tier:2,w:27},{t:'skin',rar:1,w:6},{t:'skin',rar:2,w:12},{t:'wskin',rar:1,w:6},{t:'wskin',rar:2,w:12}]}
-];
-let cases=[];
-
-// ---- СКИНЫ ----
-const RARNAMES=['ОБЫЧНЫЙ','РЕДКИЙ','ЛЕГЕНДАРНЫЙ'];
-const RARCOL=['#9fb2c8','#4cc2ff','#ffd23f'];
-const SKINS=[
- {name:'СТАНДАРТ',   rar:0, sleeve:['#ffb254','#ff8c1a','#c96a10'], line:'#8a4208', hi:'rgba(255,236,190,.75)', glove:['#ffe27a','#ffd23f','#b8860b'], knuck:'rgba(120,80,0,.5)',  cuff:'#ffffff'},
- {name:'ЛЕСНОЙ',     rar:0, sleeve:['#7ec96a','#4f9e3a','#2f6b22'], line:'#1e4314', hi:'rgba(220,255,200,.7)',  glove:['#d9f2a8','#9fd44f','#4e7d1e'], knuck:'rgba(40,80,10,.5)',  cuff:'#eaffd8'},
- {name:'ОКЕАН',      rar:0, sleeve:['#6ec6e8','#2f8fc0','#1d5f8a'], line:'#123c55', hi:'rgba(220,245,255,.7)',  glove:['#cdeeff','#66c8ee','#22648f'], knuck:'rgba(10,60,90,.5)',  cuff:'#dff4ff'},
- {name:'ЛЕДЯНОЙ',    rar:1, sleeve:['#cfeffb','#8fd8f5','#4a9fcf'], line:'#2a6f96', hi:'rgba(255,255,255,.9)',  glove:['#ffffff','#a7dcf2','#5b9fc4'], knuck:'rgba(40,90,120,.5)', cuff:'#f2fbff'},
- {name:'АДСКИЙ',     rar:1, sleeve:['#ff7a45','#c93a12','#7a1e06'], line:'#4a1204', hi:'rgba(255,200,160,.7)',  glove:['#ffd08a','#ff5a1e','#8a2606'], knuck:'rgba(90,20,0,.5)',   cuff:'#ffb98a'},
- {name:'ТОКСИЧНЫЙ',  rar:1, sleeve:['#c8ff4a','#8ac81e','#4e7a0a'], line:'#2c4a04', hi:'rgba(240,255,180,.8)',  glove:['#f2ff9e','#b6e83c','#5a8a10'], knuck:'rgba(60,90,0,.5)',   cuff:'#eaffb0'},
- {name:'ЗОЛОТОЙ',    rar:2, sleeve:['#ffe27a','#ffd23f','#b8860b'], line:'#7a5200', hi:'rgba(255,250,220,.9)',  glove:['#fff6c8','#ffd23f','#a06a00'], knuck:'rgba(110,80,0,.55)', cuff:'#fff2a0',
-  metal:['#fff6c8','#ffd23f','#c9981f','#8a6200','#8a6a10','#5c4608','#2e2205']},
- {name:'СЕРЕБРЯНЫЙ', rar:1, sleeve:['#e8edf4','#b9c2cc','#848d98'], line:'#3a4149', hi:'rgba(255,255,255,.95)', glove:['#f2f6fa','#c9d3dd','#8a95a2'], knuck:'rgba(40,50,60,.5)',  cuff:'#ffffff',
-  metal:['#ffffff','#d5dce4','#9aa5b1','#5c6672','#7d8792','#4d565f','#23282e']},
- {name:'НЕОН',       rar:2, sleeve:['#ff5ecf','#c41e9a','#6e0a5a'], line:'#4a0640', hi:'rgba(255,210,240,.8)',  glove:['#ffb8f0','#ff3ecf','#8a1a72'], knuck:'rgba(110,0,90,.5)',  cuff:'#ffc8ee'},
- {name:'ГАЛАКТИКА',  rar:2, sleeve:['#8a6aff','#5a2fd4','#2a1470'], line:'#170a4a', hi:'rgba(220,210,255,.8)',  glove:['#d0c2ff','#8a5aff','#3a1a9a'], knuck:'rgba(40,10,110,.5)', cuff:'#cabfff'}
-];
-
-// ---- СКИНЫ ОРУЖИЯ (CS:GO) ----
-const WSKINS=[
- {name:'Азимов',           w:0, rar:1, tag:'USP-S',        pat:'asiimov', accent:'#ff7a1e', price:1300,
-  pal:['#ffffff','#f0efe9','#d6d3c8','#b0ada2','#8f8c84','#5a5850','#2e2d2a']},
- {name:'Нео-Нуар',         w:0, rar:2, tag:'Glock-18',     pat:'noir',    accent:'#ff2e7a', price:2600,
-  pal:['#3a3a44','#2c2c34','#1e1e26','#111116','#26262e','#17171d','#0a0a0e']},
- {name:'Градиент',         w:1, rar:2, tag:'Нож',          pat:'fade',    accent:'#ff6ec7', price:2600,
-  pal:['#ffe98a','#ffd35c','#f2a03c','#c96a1e','#e8c45c','#a86a20','#5a3a0e']},
- {name:'Золотой',          w:1, rar:2, tag:'Нож',          pat:'gold',    accent:'#ffd23f', price:2900, guard:'#8a6a10',
-  pal:['#fff8d0','#ffe27a','#ffd23f','#c9981f','#e8b23c','#a8781a','#5c3d05']},
- {name:'Кровавая паутина', w:1, rar:1, tag:'Нож',          pat:'web',     accent:'#c42828', price:1300,
-  pal:['#6a1a1a','#4a1210','#2e0a08','#1a0505','#401010','#280808','#120404']},
- {name:'Розовый дилдо',    w:1, rar:2, tag:'Нож',          pat:'none',    accent:'#ff5ecf', price:2900, shape:'dildo',
-  pal:['#ff8ac2','#ff5ecf','#e83a9e','#b81e74','#ffb8e0','#e84aa8','#8a0f52']},
- {name:'Гиперзверь',       w:2, rar:2, tag:'MP9',          pat:'beast',   accent:'#ff7a1e', price:2600,
-  pal:['#19e0c8','#12b8a0','#0c8a78','#075a4e','#0f9e8c','#0a6e60','#053a34']},
- {name:'Неоновый гонщик',  w:2, rar:1, tag:'MAC-10',       pat:'neon',    accent:'#22e6ff', price:1300,
-  pal:['#8a4aff','#6a30e0','#4a1cb8','#2c0e78','#6a35c8','#401a90','#1e0a4a']},
- {name:'Код красный',      w:3, rar:2, tag:'Desert Eagle', pat:'code',    accent:'#ff2222', price:2600,
-  pal:['#2a2a30','#1e1e24','#14141a','#0a0a0e','#1e1e24','#121216','#060608']},
- {name:'Пламя',            w:3, rar:1, tag:'Desert Eagle', pat:'flame',   accent:'#ff8a1e', price:1300,
-  pal:['#1a1a20','#141418','#0e0e12','#08080a','#121216','#0a0a0c','#050506']},
- {name:'Красная линия',    w:4, rar:1, tag:'AK-47',        pat:'redline', accent:'#e83232', price:1300,
-  pal:['#26262c','#1c1c22','#141418','#0c0c10','#1c1c22','#121216','#08080a']},
- {name:'Огненный змей',    w:4, rar:2, tag:'AK-47',        pat:'serpent', accent:'#ff9a2e', price:2600,
-  pal:['#3a4a24','#2c3a1a','#1e280f','#121a08','#2a361a','#1a240e','#0c1006']}
-];<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-<script>if(typeof mqtt==='undefined'){document.write('<scr'+'ipt src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"><\/scr'+'ipt>');}</script>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>GOLDA MOBILE</title>
-<style>
-html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:Arial,sans-serif}
-#cv{position:fixed;inset:0;display:block}
-#hud{position:fixed;top:60px;left:10px;color:#fff;font-size:14px;text-shadow:0 1px 2px #000;pointer-events:none}
-#hpwrap{width:180px;height:16px;background:rgba(0,0,0,.55);border:1px solid #666;border-radius:4px;margin-top:4px}
-#hpbar{height:100%;background:#2ecc40;width:100%;border-radius:3px;transition:width .15s}
-#info{margin-top:4px;line-height:1.5}
-#gold{margin-top:2px;color:#ffd23f;font-weight:bold}
-#msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;color:#fff;text-align:center;background:rgba(0,0,0,.55);font-size:28px;font-weight:bold;pointer-events:none;z-index:20}
-#msg small{font-size:15px;font-weight:normal;margin-top:10px;opacity:.85}
-.btn{position:fixed;z-index:15;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold;font-size:13px;text-align:center;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.4);box-shadow:0 2px 8px rgba(0,0,0,.4);text-shadow:0 1px 2px #000;touch-action:none}
-.btn:active{background:rgba(255,255,255,.35)}
-#bFire{width:96px;height:96px;right:24px;bottom:28px;background:rgba(220,40,40,.35);border-color:rgba(255,120,120,.6);font-size:16px}
-#bJump{width:64px;height:64px;right:44px;bottom:150px}
-#bGren{width:64px;height:64px;right:140px;bottom:60px}
-#bWpn{width:64px;height:64px;right:150px;bottom:160px;font-size:12px}
-#joy{position:fixed;z-index:14;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.35);display:none;pointer-events:none}
-#knob{position:absolute;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.35);left:32px;top:32px}
-
-#menu{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(1200px 640px at 50% -12%,rgba(255,190,60,.14),transparent 62%),radial-gradient(900px 560px at 12% 112%,rgba(60,130,255,.1),transparent 60%),linear-gradient(180deg,rgba(6,8,14,.74),rgba(3,4,8,.82));backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-#menu:before{content:'';position:absolute;inset:-50%;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 47px,rgba(255,210,63,.05) 47px 48px),repeating-linear-gradient(90deg,transparent 0 47px,rgba(255,210,63,.05) 47px 48px);animation:gmGrid 22s linear infinite}
-#menu:after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(135% 100% at 50% 45%,transparent 55%,rgba(0,0,0,.6) 100%)}
-@keyframes gmGrid{from{transform:translate(0,0)}to{transform:translate(48px,48px)}}
-#mfx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-#mfx i{position:absolute;bottom:-14px;width:5px;height:5px;border-radius:50%;background:rgba(255,205,90,.75);box-shadow:0 0 9px rgba(255,190,60,.85);opacity:0;animation:gmRise 9s linear infinite}
-#mfx i:nth-child(2n){width:3px;height:3px;background:rgba(150,215,255,.65);box-shadow:0 0 8px rgba(120,200,255,.75);animation-duration:12s;animation-delay:3s}
-#mfx i:nth-child(3n){width:4px;height:4px;animation-duration:11s;animation-delay:6s}
-#mfx i:nth-child(1){left:7%}#mfx i:nth-child(2){left:19%}#mfx i:nth-child(3){left:31%}#mfx i:nth-child(4){left:43%}
-#mfx i:nth-child(5){left:55%}#mfx i:nth-child(6){left:66%}#mfx i:nth-child(7){left:78%}#mfx i:nth-child(8){left:91%}
-@keyframes gmRise{0%{transform:translateY(0) translateX(0);opacity:0}10%{opacity:.9}60%{opacity:.45}100%{transform:translateY(-104vh) translateX(26px);opacity:0}}
-#menu h1{position:relative;z-index:2;color:transparent;background:linear-gradient(180deg,#fff8e0 10%,#ffd23f 40%,#c8891a 64%,#ffe083 100%);-webkit-background-clip:text;background-clip:text;font-size:min(12vw,60px);margin:0 0 6px;letter-spacing:5px;animation:gmTitleGlow 4s ease-in-out infinite}
-@keyframes gmTitleGlow{0%,100%{filter:drop-shadow(0 0 14px rgba(255,200,60,.4)) drop-shadow(0 2px 3px rgba(0,0,0,.85))}50%{filter:drop-shadow(0 0 28px rgba(255,210,63,.8)) drop-shadow(0 2px 3px rgba(0,0,0,.85))}}
-#menu .sub{position:relative;z-index:2;color:#9fd8ff;font-size:13px;margin-bottom:30px;letter-spacing:4px;padding:7px 20px;border-top:1px solid rgba(159,216,255,.28);border-bottom:1px solid rgba(159,216,255,.28);text-shadow:0 1px 3px #000}
-.mbtn{position:relative;z-index:2;width:min(64vw,240px);padding:8px 0;margin:5px 0;text-align:center;color:#fff;font-weight:bold;font-size:13px;letter-spacing:2px;border-radius:10px;background:linear-gradient(180deg,rgba(72,82,102,.45),rgba(26,30,42,.58));border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 14px rgba(0,0,0,.5);cursor:pointer;user-select:none;-webkit-user-select:none;text-shadow:0 1px 2px #000;overflow:hidden;transition:transform .15s,box-shadow .15s}
-.mbtn:before{content:'';position:absolute;top:0;left:-80%;width:55%;height:100%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.16),transparent);transition:left .45s}
-.mbtn:hover:before{left:135%}
-.mbtn:active{transform:scale(.97);background:rgba(255,255,255,.28)}
-.mbtn.primary{background:linear-gradient(180deg,rgba(255,92,58,.55),rgba(148,26,12,.62));border-color:rgba(255,140,110,.75);box-shadow:inset 0 1px 0 rgba(255,190,160,.28),0 0 24px rgba(255,70,40,.28),0 4px 14px rgba(0,0,0,.5)}
-.mbtn.gold{background:linear-gradient(180deg,rgba(255,202,84,.52),rgba(150,100,10,.62));border-color:rgba(255,210,63,.9);color:#ffe9a8;box-shadow:inset 0 1px 0 rgba(255,240,190,.32),0 0 24px rgba(255,200,60,.24),0 4px 14px rgba(0,0,0,.5)}
-#help{position:relative;z-index:2;display:none;color:#ccc;font-size:13px;line-height:2;margin-top:18px;text-align:center;background:rgba(0,0,0,.5);padding:12px 22px;border-radius:10px;border:1px solid rgba(255,255,255,.2)}
-#bMenu{position:fixed;z-index:16;top:60px;right:10px;padding:8px 16px;border-radius:8px;color:#fff;font-weight:bold;font-size:12px;letter-spacing:1px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.4);cursor:pointer;display:none;user-select:none;-webkit-user-select:none;text-shadow:0 1px 2px #000}
-#bMenu:active{background:rgba(0,0,0,.75)}
-#bShop{position:fixed;z-index:16;top:60px;right:96px;padding:8px 16px;border-radius:8px;color:#ffd23f;font-weight:bold;font-size:12px;letter-spacing:1px;background:rgba(40,30,0,.6);border:1px solid rgba(255,210,63,.7);cursor:pointer;display:none;user-select:none;-webkit-user-select:none;text-shadow:0 1px 2px #000}
-#bShop:active{background:rgba(80,60,0,.8)}
-
-#shop{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(3,4,8,.82);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-#shopBox{width:min(92vw,460px);max-height:86vh;overflow-y:auto;background:linear-gradient(180deg,#1b1e26,#12141a);border:2px solid rgba(255,210,63,.6);border-radius:14px;padding:16px;color:#fff;box-shadow:0 10px 50px rgba(0,0,0,.8)}
-#shopBox h2{margin:0 0 4px;font-size:20px;letter-spacing:2px;color:#ffd23f;text-align:center;text-shadow:0 0 14px rgba(255,210,63,.5)}
-#shopMoney{text-align:center;color:#ffd23f;font-weight:bold;font-size:17px;margin-bottom:10px}
-.wcard{border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px;margin:8px 0;background:rgba(255,255,255,.04)}
-.wcard.sel{border-color:rgba(255,210,63,.85);background:rgba(255,210,63,.08)}
-.wname{font-weight:bold;font-size:15px;letter-spacing:1px}
-.wdesc{font-size:12px;color:#a9b0bd;margin:4px 0 8px;line-height:1.5}
-.wbtn{display:inline-block;padding:8px 18px;border-radius:8px;font-weight:bold;font-size:13px;letter-spacing:1px;cursor:pointer;user-select:none;-webkit-user-select:none;border:1px solid rgba(255,210,63,.7);background:rgba(190,140,20,.35);color:#ffd23f}
-.wbtn:active{background:rgba(255,210,63,.4)}
-.wbtn.own{border-color:rgba(120,220,120,.7);background:rgba(30,120,40,.35);color:#9fe8a5}
-.wbtn.cur{border-color:rgba(120,220,120,.9);background:rgba(30,140,50,.5);color:#c9ffd2}
-.wbtn.no{border-color:rgba(255,80,80,.6);background:rgba(140,20,20,.35);color:#ff9b9b}
-.swatch{display:flex;gap:6px;margin:6px 0}
-.swatch i{display:inline-block;width:24px;height:24px;border-radius:5px;border:1px solid rgba(0,0,0,.45)}
-
-.tabs{display:flex;gap:8px;margin-bottom:10px}
-.tab{flex:1;text-align:center;padding:8px 0;border-radius:8px;font-weight:bold;font-size:13px;letter-spacing:1px;cursor:pointer;user-select:none;-webkit-user-select:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.05);color:#ccc}
-.tab:active{background:rgba(255,255,255,.25)}
-.tab.on{border-color:rgba(255,210,63,.8);background:rgba(190,140,20,.3);color:#ffd23f}
-.casecard{border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px;margin:8px 0;background:rgba(255,255,255,.04)}
-.caseName{font-weight:bold;font-size:15px;letter-spacing:1px}
-.caseDesc{font-size:12px;color:#a9b0bd;margin:4px 0 8px;line-height:1.5}
-.caseLoot{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 10px}
-.loot{font-size:11px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2)}
-.caseOpen{margin-top:8px;padding:14px;border-radius:10px;text-align:center;background:rgba(0,0,0,.45);border:1px dashed rgba(255,255,255,.3)}
-#caseRes{margin-top:10px;padding:8px 10px;border-radius:10px;text-align:center;font-weight:bold;font-size:14px;letter-spacing:1px;color:#ffd23f;min-height:20px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.2)}
-.reelWrap{position:relative;height:66px;margin:12px 0 4px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25)}
-.reelWrap:before{content:'';position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:linear-gradient(180deg,rgba(255,210,63,.25),#ffd23f,rgba(255,210,63,.25));z-index:3;box-shadow:0 0 12px rgba(255,210,63,.9)}
-.reel{display:flex;align-items:center;height:100%;will-change:transform}
-.reelItem{flex:0 0 96px;box-sizing:border-box;height:54px;margin:0 4px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:bold;letter-spacing:.4px;text-align:center;color:#fff;border-radius:8px;border:2px solid;padding:2px;line-height:1.25;background:rgba(0,0,0,.35)}
-@keyframes prizePop{0%{transform:scale(.5);opacity:0}60%{transform:scale(1.18)}100%{transform:scale(1);opacity:1}}
-.prize{animation:prizePop .5s ease-out}
-#shopClose{display:block;margin:12px auto 0;width:200px;text-align:center;padding:10px 0;border-radius:10px;font-weight:bold;letter-spacing:2px;cursor:pointer;user-select:none;-webkit-user-select:none;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.35);color:#fff}
-#shopBox .shopSec{color:#ffd23f;font-size:12px;letter-spacing:2px;margin:12px 0 6px;padding-bottom:4px;border-bottom:1px solid rgba(255,210,63,.3)}
-.wprev{display:block;width:170px;max-width:100%;height:auto;background:linear-gradient(160deg,#1b2230,#0a0d12);border:1px solid #2e3744;border-radius:8px;margin:6px 0 2px}
-.wbtn.buy{border-color:rgba(120,220,120,.7);background:rgba(30,120,40,.35);color:#9fe8a5}
-
-/* ---- ПРЕВЬЮ КАРТЫ ---- */
-#mapModal{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.78);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
-#mapBox{width:min(86vw,340px);max-height:92vh;overflow:auto;background:rgba(15,18,28,.96);border:2px solid rgba(255,210,63,.8);border-radius:14px;padding:18px 16px;text-align:center;box-shadow:0 6px 30px rgba(0,0,0,.6)}
-#mapBox h2{color:#ffd23f;margin:0 0 4px;letter-spacing:3px;font-size:22px;text-shadow:0 0 14px rgba(255,200,60,.5)}
-#mapBox .msub{color:#aaa;font-size:11px;letter-spacing:2px;margin-bottom:10px}
-#mapCv{display:block;margin:0 auto 10px;image-rendering:pixelated;border:1px solid rgba(255,255,255,.25);border-radius:6px}
-#mapLegend{color:#999;font-size:10px;letter-spacing:1px;margin-bottom:12px}
-</style>
-<style>
-/* ===== GOLDA MOBILE — NEW UI THEME (перекрывает старые стили) ===== */
-*{ -webkit-tap-highlight-color: transparent; }
-html,body{ font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif; }
-
-/* ---------- МЕНЮ ---------- */
-#menu{ background:
-  radial-gradient(1200px 700px at 50% -10%, rgba(255,190,60,.14), transparent 60%),
-  radial-gradient(900px 600px at 85% 110%, rgba(255,120,40,.10), transparent 60%),
-  linear-gradient(160deg,#0b0d12 0%,#12141c 55%,#0b0d12 100%) !important; }
-#menu .title, #msgTitle{ letter-spacing:.08em; text-shadow:0 0 28px rgba(255,196,64,.55),0 2px 0 #7a4a00; }
-#menu .sub, #msgSub{ color:#c9d2e3; }
-
-#menu .btn{
-  position:relative; overflow:hidden;
-  background:linear-gradient(180deg,#2a2f3d 0%,#1c2030 100%) !important;
-  border:1px solid rgba(255,196,64,.45) !important;
-  border-radius:14px !important;
-  color:#ffe9b0 !important; font-weight:700; letter-spacing:.04em;
-  box-shadow:0 4px 18px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
-  transition:transform .15s ease, box-shadow .2s ease, border-color .2s ease; }
-#menu .btn:hover{ transform:translateY(-2px); border-color:rgba(255,210,90,.9) !important;
-  box-shadow:0 6px 26px rgba(255,180,50,.25), inset 0 1px 0 rgba(255,255,255,.1); }
-#menu .btn:active{ transform:translateY(1px) scale(.99); }
-/* блик, пробегающий по кнопке */
-#menu .btn::after{ content:''; position:absolute; top:0; left:-60%; width:40%; height:100%;
-  background:linear-gradient(105deg,transparent,rgba(255,230,160,.18),transparent);
-  transform:skewX(-18deg); animation:shine 3.4s ease-in-out infinite; }
-@keyframes shine{ 0%,55%{left:-60%} 100%{left:130%} }
-/* map-title фикс */
-
-#bPlay{
-  background:linear-gradient(180deg,#ffd764 0%,#f0a92c 55%,#c9821a 100%) !important;
-  color:#241a05 !important; border-color:#ffe28a !important; font-size:1.25em;
-  box-shadow:0 6px 30px rgba(255,180,50,.45), inset 0 1px 0 rgba(255,255,255,.55);
-  animation:pulse 1.9s ease-in-out infinite; }
-@keyframes pulse{ 0%,100%{ box-shadow:0 6px 30px rgba(255,180,50,.45), inset 0 1px 0 rgba(255,255,255,.55);}
-  50%{ box-shadow:0 6px 44px rgba(255,190,60,.75), inset 0 1px 0 rgba(255,255,255,.55);} }
-/* иконки кнопок через CSS — смена подписи карты их не сбрасывает */
-#bPlay::before{ content:'▶ '; }
-#bShop::before{ content:'🛒 '; }
-#bMap::before{ content:'🗺 '; }
-#bHelp::before{ content:'❓ '; }
-
-#info{ background:rgba(16,18,26,.72) !important; border:1px solid rgba(255,255,255,.12) !important;
-  border-radius:14px; backdrop-filter:blur(8px); color:#d8e0ee; }
-
-/* ---------- HUD В БОЮ ---------- */
-#hud{ font-family:inherit; }
-#hpwrap{ background:rgba(10,12,18,.65) !important; border:1px solid rgba(255,255,255,.18) !important;
-  border-radius:999px; overflow:hidden; backdrop-filter:blur(6px); box-shadow:inset 0 2px 6px rgba(0,0,0,.6); }
-#hpbar{ border-radius:999px; background:linear-gradient(90deg,#43d16a,#7ee08f) !important; position:relative;
-  transition:width .15s ease, background .3s ease; }
-#hpbar::after{ content:''; position:absolute; inset:0 55% 45% 4px; border-radius:999px;
-  background:linear-gradient(180deg,rgba(255,255,255,.45),transparent); pointer-events:none; }
-#gold{ background:linear-gradient(180deg,#3a3f52,#232739) !important; border:1px solid rgba(255,196,64,.6) !important;
-  border-radius:999px; color:#ffd764 !important; font-weight:800; padding:6px 16px;
-  box-shadow:0 2px 12px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1); backdrop-filter:blur(6px); }
-
-/* ---------- МОБИЛЬНОЕ УПРАВЛЕНИЕ ---------- */
-#bFire,#bJump,#bGren,#bWpn{
-  background:rgba(28,31,42,.78) !important; border:1.5px solid rgba(255,210,90,.55) !important;
-  border-radius:50% !important; color:#ffe9b0 !important; font-weight:700;
-  box-shadow:0 4px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);
-  backdrop-filter:blur(6px); transition:transform .08s ease, background .15s ease; }
-#bFire{ background:rgba(150,40,40,.8) !important; border-color:rgba(255,120,110,.7) !important; }
-#bFire:active,#bJump:active,#bGren:active,#bWpn:active{ transform:scale(.93); background:rgba(58,48,24,.9) !important; }
-#joy{ background:rgba(255,255,255,.08) !important; border:1.5px solid rgba(255,255,255,.25) !important;
-  backdrop-filter:blur(4px); }
-#knob{ background:radial-gradient(circle at 35% 30%,#4a5470,#232739) !important;
-  border:1.5px solid rgba(255,210,90,.65) !important;
-  box-shadow:0 4px 14px rgba(0,0,0,.55), inset 0 2px 4px rgba(255,255,255,.18); }
-
-/* ---------- МОДАЛКИ ---------- */
-#shopBox,#mapBox,#netBox,#caseBack{
-  background:linear-gradient(165deg,rgba(20,23,33,.96),rgba(13,15,22,.97)) !important;
-  border:1px solid rgba(255,196,64,.35) !important; border-radius:20px !important;
-  box-shadow:0 24px 70px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08); }
-#mapTitle{ color:#ffd764; letter-spacing:.06em; text-shadow:0 0 18px rgba(255,196,64,.4); }
-
-/* вкладки магазина — сегментный переключатель */
-.tabs, .tab{ border-radius:999px; }
-.tab{ background:transparent !important; color:#aab6cc !important; border:1px solid transparent !important;
-  transition:all .2s ease; }
-.tab.on{ background:linear-gradient(180deg,#ffd764,#f0a92c) !important; color:#241a05 !important; font-weight:800;
-  box-shadow:0 2px 14px rgba(255,180,50,.4); }
-
-/* карточки оружия и кейсов */
-.wcard,.casecard,.loot{ background:linear-gradient(165deg,rgba(38,43,58,.85),rgba(24,27,38,.9)) !important;
-  border:1px solid rgba(255,255,255,.12) !important; border-radius:14px !important;
-  transition:transform .15s ease, border-color .2s ease, box-shadow .2s ease; }
-.wcard:hover,.casecard:hover{ transform:translateY(-3px); border-color:rgba(255,210,90,.6) !important;
-  box-shadow:0 10px 26px rgba(0,0,0,.5); }
-.wcard.sel,.casecard.sel,.wcard.cur,.wbtn.cur{ border-color:#ffd764 !important;
-  box-shadow:0 0 0 2px rgba(255,215,100,.45), 0 8px 24px rgba(255,180,50,.22); }
-.wname,.caseName{ color:#ffe9b0; font-weight:700; }
-.wdesc,.caseDesc{ color:#aab6cc; }
-#shopMoney{ background:linear-gradient(180deg,#3a3f52,#232739); border:1px solid rgba(255,196,64,.6);
-  border-radius:999px; color:#ffd764; font-weight:800; padding:5px 14px; }
-
-/* кнопки покупки */
-.wbtn{ border-radius:999px !important; font-weight:700; transition:all .15s ease; }
-.wbtn.buy{ background:linear-gradient(180deg,#57d075,#2e9c4d) !important; color:#0c2213 !important;
-  border-color:#8ff0a8 !important; }
-.wbtn.own{ background:linear-gradient(180deg,#3c4356,#2a2f3f) !important; color:#c9d2e3 !important; }
-.wbtn.no{ background:linear-gradient(180deg,#a33f42,#7d2a2d) !important; color:#ffd9d9 !important; opacity:.9; }
-.wbtn:hover{ transform:translateY(-1px); filter:brightness(1.1); }
-.wbtn:active{ transform:scale(.97); }
-
-/* рулетка кейса */
-.reelWrap,#caseRes{ background:rgba(10,12,18,.8) !important; border:1px solid rgba(255,196,64,.4) !important;
-  border-radius:14px; }
-.reelItem{ border-right:1px solid rgba(255,255,255,.08) !important; }
-
-/* ---------- ОНЛАЙН-ПАНЕЛЬ ---------- */
-#netBox .net-title, #netBox b, #netLb{ color:#ffd764; }
-.nin{ background:rgba(10,12,18,.85) !important; border:1px solid rgba(255,255,255,.2) !important;
-  border-radius:10px !important; color:#eef2fa !important; padding:9px 12px; outline:none;
-  transition:border-color .2s ease, box-shadow .2s ease; }
-.nin:focus{ border-color:#ffd764 !important; box-shadow:0 0 0 3px rgba(255,196,64,.18); }
-.nbtn{ background:linear-gradient(180deg,#ffd764,#f0a92c) !important; color:#241a05 !important; font-weight:800;
-  border:<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>GOLDA MOBILE (демо)</title>
+    <title>Космический стрелок</title>
     <style>
-        body { margin: 0; padding: 0; overflow: hidden; background: #111; color: #fff; font-family: Arial, sans-serif; }
-        #gameCanvas { display: block; }
-        #ui { position: absolute; top: 10px; left: 10px; z-index: 10; }
-        button { padding: 8px 16px; margin: 5px; background: #333; color: white; border: none; cursor: pointer; }
-        button:hover { background: #555; }
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: #000;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+        canvas {
+            border: 2px solid #fff;
+        }
+        #score {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 20px;
+        }
     </style>
 </head>
 <body>
-    <canvas id="gameCanvas"></canvas>
-    <div id="ui">
-        <div>Здоровье: <span id="health">100</span></div>
-        <div>Патроны: <span id="ammo">30</span> / <span id="reserve">90</span></div>
-        <button onclick="restartGame()">Начать заново</button>
-    </div>
+    <div id="score">Очки: 0</div>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
 
     <script>
-        // Получаем canvas и контекст для рисования
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
+        const scoreDisplay = document.getElementById('score');
 
         // Игровые переменные
-        let player = { x: 5, y: 5, angle: 0, health: 100, ammo: 30, reserve: 90 };
-        let enemies = [{ x: 15, y: 15, health: 20 }];
-        let keys = {};
-        let gameRunning = true;
+        let score = 0;
+        let gameOver = false;
 
-        // Обработка нажатий клавиш
-        window.addEventListener('keydown', e => keys[e.key] = true);
-        window.addEventListener('keyup', e => keys[e.key] = false);
+        // Корабль игрока
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height - 50,
+            width: 40,
+            height: 30,
+            speed: 5,
+            isMovingLeft: false,
+            isMovingRight: false
+        };
 
-        // Основной игровой цикл
+        // Пули
+        const bullets = [];
+        const bulletSpeed = 7;
+
+        // Астероиды
+        const asteroids = [];
+        const asteroidSpeed = 3;
+
+        // Обработка клавиш
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') player.isMovingLeft = true;
+            if (e.key === 'ArrowRight') player.isMovingRight = true;
+            if (e.key === ' ' && !gameOver) shoot();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft') player.isMovingLeft = false;
+            if (e.key === 'ArrowRight') player.isMovingRight = false;
+        });
+
+        function shoot() {
+            bullets.push({
+                x: player.x + player.width / 2 - 2,
+                y: player.y,
+                width: 4,
+                height: 10
+            });
+        }
+
+        function createAsteroid() {
+            if (gameOver) return;
+
+            asteroids.push({
+                x: Math.random() * (canvas.width - 40),
+                y: -40,
+                width: 40,
+                height: 40
+            });
+        }
+
+        function update() {
+            if (gameOver) return;
+
+            // Движение игрока
+            if (player.isMovingLeft && player.x > 0) player.x -= player.speed;
+            if (player.isMovingRight && player.x < canvas.width - player.width) player.x += player.speed;
+
+            // Движение пуль
+            bullets.forEach((bullet, index) => {
+                bullet.y -= bulletSpeed;
+                if (bullet.y < 0) bullets.splice(index, 1);
+            });
+
+            // Движение астероидов
+            asteroids.forEach((asteroid, index) => {
+                asteroid.y += asteroidSpeed;
+                if (asteroid.y > canvas.height) asteroids.splice(index, 1);
+
+                // Проверка столкновений
+                bullets.forEach((bullet, bulletIndex) => {
+                    if (
+                collision(bullet, asteroid)
+            ) {
+                bullets.splice(bulletIndex, 1);
+                asteroids.splice(index, 1);
+                score += 10;
+                scoreDisplay.textContent = `Очки: ${score}`;
+            }
+        });
+
+                // Столкновение астероида с игроком
+                if (collision(player, asteroid)) {
+                    gameOver = true;
+                    alert(`Игра окончена! Ваш счёт: ${score}`);
+        }
+            });
+        }
+
+        function collision(rect1, rect2) {
+            return (
+                rect1.x < rect2.x + rect2.width &&
+                rect1.x + rect1.width > rect2.x &&
+                rect1.y < rect2.y + rect2.height &&
+                rect1.y + rect1.height > rect2.y
+            );
+        }
+
+        function draw() {
+            // Очистка экрана
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Рисование игрока
+            ctx.fillStyle = '#0f0';
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+
+            // Рисование пуль
+            ctx.fillStyle = '#f00';
+            bullets.forEach(bullet => {
+                ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+            });
+
+            // Рисование астероидов
+            ctx.fillStyle = '#888';
+            asteroids.forEach(asteroid => {
+                ctx.fillRect(asteroid.x, asteroid.y, asteroid.width, asteroid.height);
+            });
+        }
+
         function gameLoop() {
-            if (!gameRunning) return;
             update();
             draw();
             requestAnimationFrame(gameLoop);
         }
 
-        // Обновление состояния игры
-        function update() {
-            // Движение игрока (WASD)
-            if (keys['w']) { player.x += Math.cos(player.angle) * 0.1; player.y += Math.sin(player.angle) * 0.1; }
-            if (keys['s']) { player.x -= Math.cos(player.angle) * 0.1; player.y -= Math.sin(player.angle) * 0.1; }
-            if (keys['a']) { player.x += Math.sin(player.angle) * 0.1; player.y -= Math.cos(player.angle) * 0.1; }
-            if (keys['d']) { player.x -= Math.sin(player.angle) * 0.1; player.y += Math.cos(player.angle) * 0.1; }
-
-            // Поворот (мышь/стрелки)
-            player.angle += (keys['ArrowLeft'] ? -0.05 : 0) + (keys['ArrowRight'] ? 0.05 : 0);
-
-            // Стрельба (пробел)
-            if (keys[' '] && player.ammo > 0) {
-                player.ammo--;
-                // Простая логика попадания по врагу
-                enemies.forEach(enemy => {
-                    const dist = Math.sqrt((enemy.x - player.x)**2 + (enemy.y - player.y)**2);
-                    if (dist < 1) enemy.health -= 10;
-                });
-                keys[' '] = false; // Однократное нажатие
-            }
-
-            // Перезарядка (R)
-            if (keys['r'] && player.reserve > 0) {
-                const reload = Math.min(30 - player.ammo, player.reserve);
-                player.ammo += reload;
-                player.reserve -= reload;
-                keys['r'] = false;
-            }
-
-            // Удаление убитых врагов
-            enemies = enemies.filter(e => e.health > 0);
-
-            // Обновление UI
-            document.getElementById('health').textContent = player.health;
-            document.getElementById('ammo').textContent = player.ammo;
-            document.getElementById('reserve').textContent = player.reserve;
-
-            // Конец игры
-            if (player.health <= 0 || enemies.length === 0) {
-                gameRunning = false;
-                alert(enemies.length === 0 ? "Победа!" : "Игра окончена!");
-            }
-        }
-
-        // Отрисовка сцены
-        function draw() {
-            ctx.fillStyle = '#111';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            // Рисуем игрока (точка)
-            ctx.fillStyle = 'red';
-            ctx.beginPath();
-            ctx.arc(canvas.width/2, canvas.height/2, 5, 0, Math.PI*2);
-            ctx.fill();
-
-            // Рисуем врагов (квадраты)
-            enemies.forEach(enemy => {
-                const screenX = (enemy.x - player.x) * 20 + canvas.width/2;
-                const screenY = (enemy.y - player.y) * 20 + canvas.height/2;
-                ctx.fillStyle = 'green';
-                ctx.fillRect(screenX - 10, screenY - 10, 20, 20);
-            });
-
-            // Прицел
-            ctx.strokeStyle = 'white';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(canvas.width/2 - 10, canvas.height/2);
-            ctx.lineTo(canvas.width/2 + 10, canvas.height/2);
-            ctx.moveTo(canvas.width/2, canvas.height/2 - 10);
-            ctx.lineTo(canvas.width/2, canvas.height/2 + 10);
-            ctx.stroke();
-        }
-
-        // Перезапуск игры
-        function restartGame() {
-            player = { x: 5, y: 5, angle: 0, health: 100, ammo: 30, reserve: 90 };
-            enemies = [{ x: 15, y: 15, health: 20 }];
-            gameRunning = true;
-            gameLoop();
-        }
-
         // Запуск игры
-        restartGame();
+        setInterval(createAsteroid, 1000); // Создание астероидов каждую секунду
+        gameLoop();
     </script>
 </body>
 </html>
