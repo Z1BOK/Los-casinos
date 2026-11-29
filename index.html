@@ -1,4 +1,164 @@
-<!DOCTYPE html>
+<script>
+// ================= GOLDA MOBILE =================
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let W,H;
+function resize(){W=cv.width=innerWidth;H=cv.height=innerHeight;}
+addEventListener('resize',resize);resize();
+
+// ---- МАЛЕНЬКАЯ КАРТА 12x12 ----
+const MAPS=[
+ {name:'СКЛАД',grid:[
+"111111111111",
+"100010000001",
+"101000101001",
+"101011010101",
+"100010000001",
+"110000110101",
+"100110010001",
+"100100011101",
+"100010000001",
+"101100010111",
+"100010000001",
+"111111111111"]},
+ {name:'ПОДВАЛ',grid:[
+"111111111111",
+"100000000001",
+"101111111001",
+"101000000101",
+"101011110101",
+"100010010101",
+"111010010111",
+"100010000001",
+"100000000101",
+"101000000101",
+"100111000001",
+"111111111111"]},
+ {name:'АРЕНА',grid:[
+"111111111111",
+"100000000001",
+"101111111101",
+"101000000101",
+"101011110101",
+"100010000001",
+"100011110001",
+"101000000101",
+"100000000001",
+"101000000101",
+"101111111101",
+"111111111111"]},
+ {name:'ЛЕСНАЯ БАЗА',theme:{sky1:'#7ec0ee',sky2:'#cfe9ff',gr1:'#4a8a3c',gr2:'#20401a'},grid:[
+"111111111111111111111111",
+"100000000000000000000001",
+"100000000000000000020001",
+"100200000000000000000001",
+"100000000000000020000001",
+"100000020000000000000001",
+"100000000002000000002001",
+"100020000000000000000001",
+"100000000000000000000001",
+"100000000000000000000001",
+"100000000000000000000001",
+"100000000000000020020001",
+"100000000000200000000001",
+"100200000000011111111101",
+"100000000000010000000101",
+"100000000200010000000101",
+"100000000000000000000001",
+"100000000000000000000001",
+"100000000000010000000101",
+"100000000002010000000101",
+"100000000000011111111101",
+"100000020000000000000001",
+"100000000000000020020001",
+"111111111111111111111111"]}
+];
+
+let curMap=0;
+try{const _m=+localStorage.getItem('golda_map');if(_m>=0&&_m<MAPS.length)curMap=_m;}catch(e){}
+let MAP=MAPS[curMap].grid,MW=MAP[0].length,MH=MAP.length;
+function setMap(i){
+ curMap=(i+MAPS.length)%MAPS.length;
+ MAP=MAPS[curMap].grid;MW=MAP[0].length;MH=MAP.length;
+ try{localStorage.setItem('golda_map',curMap);}catch(e){}
+ const b=document.getElementById('bMap');
+ if(b)b.textContent='КАРТА: '+MAPS[curMap].name;
+}
+function tile(x,y){if(x<0||y<0||x>=MW||y>=MH)return 1;return +MAP[y][x];}
+
+// ---- ОРУЖИЕ ----
+const WEAPONS=[
+ {name:'ПИСТОЛЕТ', dmg:8,  rate:0.38, spread:0.012, auto:false, price:0,   flash:22},
+ {name:'НОЖ',      dmg:45, rate:0.42, spread:0,     auto:false, price:100, melee:true, reach:1.7},
+ {name:'УЗИ',      dmg:4,  rate:0.09, spread:0.055, auto:true,  price:350, flash:18},
+ {name:'ДИГЛ',     dmg:32, rate:0.6,  spread:0.01,  auto:false, price:550, flash:34, kick:26},
+ {name:'АКР',      dmg:7,  rate:0.14, spread:0.028, auto:true,  price:800, flash:24}];
+
+// ---- КЕЙСЫ ----
+const TIERS=[[1,2],[3],[4]]; // группы оружия по редкости
+const CASES=[
+ {name:'ОБЫЧНЫЙ КЕЙС', price:200, color:'#9fb2c8', glow:'rgba(159,178,200,.45)',
+  desc:'Дешёвый кейс: деньги, гранаты, шанс на НОЖ и УЗИ, обычный скин',
+  table:[
+   {t:'money',v:50, w:22},{t:'money',v:150,w:12},{t:'nade',n:2,w:24},
+   {t:'weapon',tier:0,w:28},{t:'skin',rar:0,w:11},{t:'wskin',rar:1,w:4}]},
+ {name:'РЕДКИЙ КЕЙС', price:450, color:'#4cc2ff', glow:'rgba(76,194,255,.45)',
+  desc:'Шанс на ДИГЛ или АКР, редкий скин, деньги и гранаты',
+  table:[
+   {t:'money',v:150,w:18},{t:'money',v:400,w:9},{t:'nade',n:3,w:15},
+   {t:'weapon',tier:1,w:24},{t:'weapon',tier:2,w:17},{t:'skin',rar:0,w:5},{t:'skin',rar:1,w:9},{t:'wskin',rar:1,w:7}]},
+ {name:'ЛЮКС КЕЙС', price:900, color:'#ffd23f', glow:'rgba(255,210,63,.5)',
+  desc:'Дорогой кейс: крупные суммы, высокий шанс на АКР и легендарный скин',
+  table:[
+   {t:'money',v:500, w:23},{t:'money',v:1200,w:9},{t:'nade',n:5,w:12},
+   {t:'weapon',tier:1,w:13},{t:'weapon',tier:2,w:27},{t:'skin',rar:1,w:6},{t:'skin',rar:2,w:12},{t:'wskin',rar:1,w:6},{t:'wskin',rar:2,w:12}]}
+];
+let cases=[];
+
+// ---- СКИНЫ ----
+const RARNAMES=['ОБЫЧНЫЙ','РЕДКИЙ','ЛЕГЕНДАРНЫЙ'];
+const RARCOL=['#9fb2c8','#4cc2ff','#ffd23f'];
+const SKINS=[
+ {name:'СТАНДАРТ',   rar:0, sleeve:['#ffb254','#ff8c1a','#c96a10'], line:'#8a4208', hi:'rgba(255,236,190,.75)', glove:['#ffe27a','#ffd23f','#b8860b'], knuck:'rgba(120,80,0,.5)',  cuff:'#ffffff'},
+ {name:'ЛЕСНОЙ',     rar:0, sleeve:['#7ec96a','#4f9e3a','#2f6b22'], line:'#1e4314', hi:'rgba(220,255,200,.7)',  glove:['#d9f2a8','#9fd44f','#4e7d1e'], knuck:'rgba(40,80,10,.5)',  cuff:'#eaffd8'},
+ {name:'ОКЕАН',      rar:0, sleeve:['#6ec6e8','#2f8fc0','#1d5f8a'], line:'#123c55', hi:'rgba(220,245,255,.7)',  glove:['#cdeeff','#66c8ee','#22648f'], knuck:'rgba(10,60,90,.5)',  cuff:'#dff4ff'},
+ {name:'ЛЕДЯНОЙ',    rar:1, sleeve:['#cfeffb','#8fd8f5','#4a9fcf'], line:'#2a6f96', hi:'rgba(255,255,255,.9)',  glove:['#ffffff','#a7dcf2','#5b9fc4'], knuck:'rgba(40,90,120,.5)', cuff:'#f2fbff'},
+ {name:'АДСКИЙ',     rar:1, sleeve:['#ff7a45','#c93a12','#7a1e06'], line:'#4a1204', hi:'rgba(255,200,160,.7)',  glove:['#ffd08a','#ff5a1e','#8a2606'], knuck:'rgba(90,20,0,.5)',   cuff:'#ffb98a'},
+ {name:'ТОКСИЧНЫЙ',  rar:1, sleeve:['#c8ff4a','#8ac81e','#4e7a0a'], line:'#2c4a04', hi:'rgba(240,255,180,.8)',  glove:['#f2ff9e','#b6e83c','#5a8a10'], knuck:'rgba(60,90,0,.5)',   cuff:'#eaffb0'},
+ {name:'ЗОЛОТОЙ',    rar:2, sleeve:['#ffe27a','#ffd23f','#b8860b'], line:'#7a5200', hi:'rgba(255,250,220,.9)',  glove:['#fff6c8','#ffd23f','#a06a00'], knuck:'rgba(110,80,0,.55)', cuff:'#fff2a0',
+  metal:['#fff6c8','#ffd23f','#c9981f','#8a6200','#8a6a10','#5c4608','#2e2205']},
+ {name:'СЕРЕБРЯНЫЙ', rar:1, sleeve:['#e8edf4','#b9c2cc','#848d98'], line:'#3a4149', hi:'rgba(255,255,255,.95)', glove:['#f2f6fa','#c9d3dd','#8a95a2'], knuck:'rgba(40,50,60,.5)',  cuff:'#ffffff',
+  metal:['#ffffff','#d5dce4','#9aa5b1','#5c6672','#7d8792','#4d565f','#23282e']},
+ {name:'НЕОН',       rar:2, sleeve:['#ff5ecf','#c41e9a','#6e0a5a'], line:'#4a0640', hi:'rgba(255,210,240,.8)',  glove:['#ffb8f0','#ff3ecf','#8a1a72'], knuck:'rgba(110,0,90,.5)',  cuff:'#ffc8ee'},
+ {name:'ГАЛАКТИКА',  rar:2, sleeve:['#8a6aff','#5a2fd4','#2a1470'], line:'#170a4a', hi:'rgba(220,210,255,.8)',  glove:['#d0c2ff','#8a5aff','#3a1a9a'], knuck:'rgba(40,10,110,.5)', cuff:'#cabfff'}
+];
+
+// ---- СКИНЫ ОРУЖИЯ (CS:GO) ----
+const WSKINS=[
+ {name:'Азимов',           w:0, rar:1, tag:'USP-S',        pat:'asiimov', accent:'#ff7a1e', price:1300,
+  pal:['#ffffff','#f0efe9','#d6d3c8','#b0ada2','#8f8c84','#5a5850','#2e2d2a']},
+ {name:'Нео-Нуар',         w:0, rar:2, tag:'Glock-18',     pat:'noir',    accent:'#ff2e7a', price:2600,
+  pal:['#3a3a44','#2c2c34','#1e1e26','#111116','#26262e','#17171d','#0a0a0e']},
+ {name:'Градиент',         w:1, rar:2, tag:'Нож',          pat:'fade',    accent:'#ff6ec7', price:2600,
+  pal:['#ffe98a','#ffd35c','#f2a03c','#c96a1e','#e8c45c','#a86a20','#5a3a0e']},
+ {name:'Золотой',          w:1, rar:2, tag:'Нож',          pat:'gold',    accent:'#ffd23f', price:2900, guard:'#8a6a10',
+  pal:['#fff8d0','#ffe27a','#ffd23f','#c9981f','#e8b23c','#a8781a','#5c3d05']},
+ {name:'Кровавая паутина', w:1, rar:1, tag:'Нож',          pat:'web',     accent:'#c42828', price:1300,
+  pal:['#6a1a1a','#4a1210','#2e0a08','#1a0505','#401010','#280808','#120404']},
+ {name:'Розовый дилдо',    w:1, rar:2, tag:'Нож',          pat:'none',    accent:'#ff5ecf', price:2900, shape:'dildo',
+  pal:['#ff8ac2','#ff5ecf','#e83a9e','#b81e74','#ffb8e0','#e84aa8','#8a0f52']},
+ {name:'Гиперзверь',       w:2, rar:2, tag:'MP9',          pat:'beast',   accent:'#ff7a1e', price:2600,
+  pal:['#19e0c8','#12b8a0','#0c8a78','#075a4e','#0f9e8c','#0a6e60','#053a34']},
+ {name:'Неоновый гонщик',  w:2, rar:1, tag:'MAC-10',       pat:'neon',    accent:'#22e6ff', price:1300,
+  pal:['#8a4aff','#6a30e0','#4a1cb8','#2c0e78','#6a35c8','#401a90','#1e0a4a']},
+ {name:'Код красный',      w:3, rar:2, tag:'Desert Eagle', pat:'code',    accent:'#ff2222', price:2600,
+  pal:['#2a2a30','#1e1e24','#14141a','#0a0a0e','#1e1e24','#121216','#060608']},
+ {name:'Пламя',            w:3, rar:1, tag:'Desert Eagle', pat:'flame',   accent:'#ff8a1e', price:1300,
+  pal:['#1a1a20','#141418','#0e0e12','#08080a','#121216','#0a0a0c','#050506']},
+ {name:'Красная линия',    w:4, rar:1, tag:'AK-47',        pat:'redline', accent:'#e83232', price:1300,
+  pal:['#26262c','#1c1c22','#141418','#0c0c10','#1c1c22','#121216','#08080a']},
+ {name:'Огненный змей',    w:4, rar:2, tag:'AK-47',        pat:'serpent', accent:'#ff9a2e', price:2600,
+  pal:['#3a4a24','#2c3a1a','#1e280f','#121a08','#2a361a','#1a240e','#0c1006']}
+];<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -218,4 +378,137 @@ html,body{ font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif; }
   transition:border-color .2s ease, box-shadow .2s ease; }
 .nin:focus{ border-color:#ffd764 !important; box-shadow:0 0 0 3px rgba(255,196,64,.18); }
 .nbtn{ background:linear-gradient(180deg,#ffd764,#f0a92c) !important; color:#241a05 !important; font-weight:800;
-  border:
+  border:<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>GOLDA MOBILE (демо)</title>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background: #111; color: #fff; font-family: Arial, sans-serif; }
+        #gameCanvas { display: block; }
+        #ui { position: absolute; top: 10px; left: 10px; z-index: 10; }
+        button { padding: 8px 16px; margin: 5px; background: #333; color: white; border: none; cursor: pointer; }
+        button:hover { background: #555; }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui">
+        <div>Здоровье: <span id="health">100</span></div>
+        <div>Патроны: <span id="ammo">30</span> / <span id="reserve">90</span></div>
+        <button onclick="restartGame()">Начать заново</button>
+    </div>
+
+    <script>
+        // Получаем canvas и контекст для рисования
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Игровые переменные
+        let player = { x: 5, y: 5, angle: 0, health: 100, ammo: 30, reserve: 90 };
+        let enemies = [{ x: 15, y: 15, health: 20 }];
+        let keys = {};
+        let gameRunning = true;
+
+        // Обработка нажатий клавиш
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => keys[e.key] = false);
+
+        // Основной игровой цикл
+        function gameLoop() {
+            if (!gameRunning) return;
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Обновление состояния игры
+        function update() {
+            // Движение игрока (WASD)
+            if (keys['w']) { player.x += Math.cos(player.angle) * 0.1; player.y += Math.sin(player.angle) * 0.1; }
+            if (keys['s']) { player.x -= Math.cos(player.angle) * 0.1; player.y -= Math.sin(player.angle) * 0.1; }
+            if (keys['a']) { player.x += Math.sin(player.angle) * 0.1; player.y -= Math.cos(player.angle) * 0.1; }
+            if (keys['d']) { player.x -= Math.sin(player.angle) * 0.1; player.y += Math.cos(player.angle) * 0.1; }
+
+            // Поворот (мышь/стрелки)
+            player.angle += (keys['ArrowLeft'] ? -0.05 : 0) + (keys['ArrowRight'] ? 0.05 : 0);
+
+            // Стрельба (пробел)
+            if (keys[' '] && player.ammo > 0) {
+                player.ammo--;
+                // Простая логика попадания по врагу
+                enemies.forEach(enemy => {
+                    const dist = Math.sqrt((enemy.x - player.x)**2 + (enemy.y - player.y)**2);
+                    if (dist < 1) enemy.health -= 10;
+                });
+                keys[' '] = false; // Однократное нажатие
+            }
+
+            // Перезарядка (R)
+            if (keys['r'] && player.reserve > 0) {
+                const reload = Math.min(30 - player.ammo, player.reserve);
+                player.ammo += reload;
+                player.reserve -= reload;
+                keys['r'] = false;
+            }
+
+            // Удаление убитых врагов
+            enemies = enemies.filter(e => e.health > 0);
+
+            // Обновление UI
+            document.getElementById('health').textContent = player.health;
+            document.getElementById('ammo').textContent = player.ammo;
+            document.getElementById('reserve').textContent = player.reserve;
+
+            // Конец игры
+            if (player.health <= 0 || enemies.length === 0) {
+                gameRunning = false;
+                alert(enemies.length === 0 ? "Победа!" : "Игра окончена!");
+            }
+        }
+
+        // Отрисовка сцены
+        function draw() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Рисуем игрока (точка)
+            ctx.fillStyle = 'red';
+            ctx.beginPath();
+            ctx.arc(canvas.width/2, canvas.height/2, 5, 0, Math.PI*2);
+            ctx.fill();
+
+            // Рисуем врагов (квадраты)
+            enemies.forEach(enemy => {
+                const screenX = (enemy.x - player.x) * 20 + canvas.width/2;
+                const screenY = (enemy.y - player.y) * 20 + canvas.height/2;
+                ctx.fillStyle = 'green';
+                ctx.fillRect(screenX - 10, screenY - 10, 20, 20);
+            });
+
+            // Прицел
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(canvas.width/2 - 10, canvas.height/2);
+            ctx.lineTo(canvas.width/2 + 10, canvas.height/2);
+            ctx.moveTo(canvas.width/2, canvas.height/2 - 10);
+            ctx.lineTo(canvas.width/2, canvas.height/2 + 10);
+            ctx.stroke();
+        }
+
+        // Перезапуск игры
+        function restartGame() {
+            player = { x: 5, y: 5, angle: 0, health: 100, ammo: 30, reserve: 90 };
+            enemies = [{ x: 15, y: 15, health: 20 }];
+            gameRunning = true;
+            gameLoop();
+        }
+
+        // Запуск игры
+        restartGame();
+    </script>
+</body>
+</html>
