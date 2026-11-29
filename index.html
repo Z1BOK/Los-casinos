@@ -1,134 +1,221 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <title>GOLDA MOBILE (демо)</title>
-    <style>
-        body { margin: 0; padding: 0; overflow: hidden; background: #111; color: #fff; font-family: Arial, sans-serif; }
-        #gameCanvas { display: block; }
-        #ui { position: absolute; top: 10px; left: 10px; z-index: 10; }
-        button { padding: 8px 16px; margin: 5px; background: #333; color: white; border: none; cursor: pointer; }
-        button:hover { background: #555; }
-    </style>
-</head>
-<body>
-    <canvas id="gameCanvas"></canvas>
-    <div id="ui">
-        <div>Здоровье: <span id="health">100</span></div>
-        <div>Патроны: <span id="ammo">30</span> / <span id="reserve">90</span></div>
-        <button onclick="restartGame()">Начать заново</button>
-    </div>
+<meta charset="utf-8">
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script>if(typeof mqtt==='undefined'){document.write('<scr'+'ipt src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"><\/scr'+'ipt>');}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>GOLDA MOBILE</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;font-family:Arial,sans-serif}
+#cv{position:fixed;inset:0;display:block}
+#hud{position:fixed;top:60px;left:10px;color:#fff;font-size:14px;text-shadow:0 1px 2px #000;pointer-events:none}
+#hpwrap{width:180px;height:16px;background:rgba(0,0,0,.55);border:1px solid #666;border-radius:4px;margin-top:4px}
+#hpbar{height:100%;background:#2ecc40;width:100%;border-radius:3px;transition:width .15s}
+#info{margin-top:4px;line-height:1.5}
+#gold{margin-top:2px;color:#ffd23f;font-weight:bold}
+#msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;color:#fff;text-align:center;background:rgba(0,0,0,.55);font-size:28px;font-weight:bold;pointer-events:none;z-index:20}
+#msg small{font-size:15px;font-weight:normal;margin-top:10px;opacity:.85}
+.btn{position:fixed;z-index:15;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold;font-size:13px;text-align:center;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.4);box-shadow:0 2px 8px rgba(0,0,0,.4);text-shadow:0 1px 2px #000;touch-action:none}
+.btn:active{background:rgba(255,255,255,.35)}
+#bFire{width:96px;height:96px;right:24px;bottom:28px;background:rgba(220,40,40,.35);border-color:rgba(255,120,120,.6);font-size:16px}
+#bJump{width:64px;height:64px;right:44px;bottom:150px}
+#bGren{width:64px;height:64px;right:140px;bottom:60px}
+#bWpn{width:64px;height:64px;right:150px;bottom:160px;font-size:12px}
+#joy{position:fixed;z-index:14;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.35);display:none;pointer-events:none}
+#knob{position:absolute;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.35);left:32px;top:32px}
 
-    <script>
-        // Получаем canvas и контекст для рисования
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
+#menu{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(1200px 640px at 50% -12%,rgba(255,190,60,.14),transparent 62%),radial-gradient(900px 560px at 12% 112%,rgba(60,130,255,.1),transparent 60%),linear-gradient(180deg,rgba(6,8,14,.74),rgba(3,4,8,.82));backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#menu:before{content:'';position:absolute;inset:-50%;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 47px,rgba(255,210,63,.05) 47px 48px),repeating-linear-gradient(90deg,transparent 0 47px,rgba(255,210,63,.05) 47px 48px);animation:gmGrid 22s linear infinite}
+#menu:after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(135% 100% at 50% 45%,transparent 55%,rgba(0,0,0,.6) 100%)}
+@keyframes gmGrid{from{transform:translate(0,0)}to{transform:translate(48px,48px)}}
+#mfx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#mfx i{position:absolute;bottom:-14px;width:5px;height:5px;border-radius:50%;background:rgba(255,205,90,.75);box-shadow:0 0 9px rgba(255,190,60,.85);opacity:0;animation:gmRise 9s linear infinite}
+#mfx i:nth-child(2n){width:3px;height:3px;background:rgba(150,215,255,.65);box-shadow:0 0 8px rgba(120,200,255,.75);animation-duration:12s;animation-delay:3s}
+#mfx i:nth-child(3n){width:4px;height:4px;animation-duration:11s;animation-delay:6s}
+#mfx i:nth-child(1){left:7%}#mfx i:nth-child(2){left:19%}#mfx i:nth-child(3){left:31%}#mfx i:nth-child(4){left:43%}
+#mfx i:nth-child(5){left:55%}#mfx i:nth-child(6){left:66%}#mfx i:nth-child(7){left:78%}#mfx i:nth-child(8){left:91%}
+@keyframes gmRise{0%{transform:translateY(0) translateX(0);opacity:0}10%{opacity:.9}60%{opacity:.45}100%{transform:translateY(-104vh) translateX(26px);opacity:0}}
+#menu h1{position:relative;z-index:2;color:transparent;background:linear-gradient(180deg,#fff8e0 10%,#ffd23f 40%,#c8891a 64%,#ffe083 100%);-webkit-background-clip:text;background-clip:text;font-size:min(12vw,60px);margin:0 0 6px;letter-spacing:5px;animation:gmTitleGlow 4s ease-in-out infinite}
+@keyframes gmTitleGlow{0%,100%{filter:drop-shadow(0 0 14px rgba(255,200,60,.4)) drop-shadow(0 2px 3px rgba(0,0,0,.85))}50%{filter:drop-shadow(0 0 28px rgba(255,210,63,.8)) drop-shadow(0 2px 3px rgba(0,0,0,.85))}}
+#menu .sub{position:relative;z-index:2;color:#9fd8ff;font-size:13px;margin-bottom:30px;letter-spacing:4px;padding:7px 20px;border-top:1px solid rgba(159,216,255,.28);border-bottom:1px solid rgba(159,216,255,.28);text-shadow:0 1px 3px #000}
+.mbtn{position:relative;z-index:2;width:min(64vw,240px);padding:8px 0;margin:5px 0;text-align:center;color:#fff;font-weight:bold;font-size:13px;letter-spacing:2px;border-radius:10px;background:linear-gradient(180deg,rgba(72,82,102,.45),rgba(26,30,42,.58));border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 14px rgba(0,0,0,.5);cursor:pointer;user-select:none;-webkit-user-select:none;text-shadow:0 1px 2px #000;overflow:hidden;transition:transform .15s,box-shadow .15s}
+.mbtn:before{content:'';position:absolute;top:0;left:-80%;width:55%;height:100%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.16),transparent);transition:left .45s}
+.mbtn:hover:before{left:135%}
+.mbtn:active{transform:scale(.97);background:rgba(255,255,255,.28)}
+.mbtn.primary{background:linear-gradient(180deg,rgba(255,92,58,.55),rgba(148,26,12,.62));border-color:rgba(255,140,110,.75);box-shadow:inset 0 1px 0 rgba(255,190,160,.28),0 0 24px rgba(255,70,40,.28),0 4px 14px rgba(0,0,0,.5)}
+.mbtn.gold{background:linear-gradient(180deg,rgba(255,202,84,.52),rgba(150,100,10,.62));border-color:rgba(255,210,63,.9);color:#ffe9a8;box-shadow:inset 0 1px 0 rgba(255,240,190,.32),0 0 24px rgba(255,200,60,.24),0 4px 14px rgba(0,0,0,.5)}
+#help{position:relative;z-index:2;display:none;color:#ccc;font-size:13px;line-height:2;margin-top:18px;text-align:center;background:rgba(0,0,0,.5);padding:12px 22px;border-radius:10px;border:1px solid rgba(255,255,255,.2)}
+#bMenu{position:fixed;z-index:16;top:60px;right:10px;padding:8px 16px;border-radius:8px;color:#fff;font-weight:bold;font-size:12px;letter-spacing:1px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.4);cursor:pointer;display:none;user-select:none;-webkit-user-select:none;text-shadow:0 1px 2px #000}
+#bMenu:active{background:rgba(0,0,0,.75)}
+#bShop{position:fixed;z-index:16;top:60px;right:96px;padding:8px 16px;border-radius:8px;color:#ffd23f;font-weight:bold;font-size:12px;letter-spacing:1px;background:rgba(40,30,0,.6);border:1px solid rgba(255,210,63,.7);cursor:pointer;display:none;user-select:none;-webkit-user-select:none;text-shadow:0 1px 2px #000}
+#bShop:active{background:rgba(80,60,0,.8)}
 
-        // Игровые переменные
-        let player = { x: 5, y: 5, angle: 0, health: 100, ammo: 30, reserve: 90 };
-        let enemies = [{ x: 15, y: 15, health: 20 }];
-        let keys = {};
-        let gameRunning = true;
+#shop{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(3,4,8,.82);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+#shopBox{width:min(92vw,460px);max-height:86vh;overflow-y:auto;background:linear-gradient(180deg,#1b1e26,#12141a);border:2px solid rgba(255,210,63,.6);border-radius:14px;padding:16px;color:#fff;box-shadow:0 10px 50px rgba(0,0,0,.8)}
+#shopBox h2{margin:0 0 4px;font-size:20px;letter-spacing:2px;color:#ffd23f;text-align:center;text-shadow:0 0 14px rgba(255,210,63,.5)}
+#shopMoney{text-align:center;color:#ffd23f;font-weight:bold;font-size:17px;margin-bottom:10px}
+.wcard{border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px;margin:8px 0;background:rgba(255,255,255,.04)}
+.wcard.sel{border-color:rgba(255,210,63,.85);background:rgba(255,210,63,.08)}
+.wname{font-weight:bold;font-size:15px;letter-spacing:1px}
+.wdesc{font-size:12px;color:#a9b0bd;margin:4px 0 8px;line-height:1.5}
+.wbtn{display:inline-block;padding:8px 18px;border-radius:8px;font-weight:bold;font-size:13px;letter-spacing:1px;cursor:pointer;user-select:none;-webkit-user-select:none;border:1px solid rgba(255,210,63,.7);background:rgba(190,140,20,.35);color:#ffd23f}
+.wbtn:active{background:rgba(255,210,63,.4)}
+.wbtn.own{border-color:rgba(120,220,120,.7);background:rgba(30,120,40,.35);color:#9fe8a5}
+.wbtn.cur{border-color:rgba(120,220,120,.9);background:rgba(30,140,50,.5);color:#c9ffd2}
+.wbtn.no{border-color:rgba(255,80,80,.6);background:rgba(140,20,20,.35);color:#ff9b9b}
+.swatch{display:flex;gap:6px;margin:6px 0}
+.swatch i{display:inline-block;width:24px;height:24px;border-radius:5px;border:1px solid rgba(0,0,0,.45)}
 
-        // Обработка нажатий клавиш
-        window.addEventListener('keydown', e => keys[e.key] = true);
-        window.addEventListener('keyup', e => keys[e.key] = false);
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tab{flex:1;text-align:center;padding:8px 0;border-radius:8px;font-weight:bold;font-size:13px;letter-spacing:1px;cursor:pointer;user-select:none;-webkit-user-select:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.05);color:#ccc}
+.tab:active{background:rgba(255,255,255,.25)}
+.tab.on{border-color:rgba(255,210,63,.8);background:rgba(190,140,20,.3);color:#ffd23f}
+.casecard{border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px;margin:8px 0;background:rgba(255,255,255,.04)}
+.caseName{font-weight:bold;font-size:15px;letter-spacing:1px}
+.caseDesc{font-size:12px;color:#a9b0bd;margin:4px 0 8px;line-height:1.5}
+.caseLoot{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 10px}
+.loot{font-size:11px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2)}
+.caseOpen{margin-top:8px;padding:14px;border-radius:10px;text-align:center;background:rgba(0,0,0,.45);border:1px dashed rgba(255,255,255,.3)}
+#caseRes{margin-top:10px;padding:8px 10px;border-radius:10px;text-align:center;font-weight:bold;font-size:14px;letter-spacing:1px;color:#ffd23f;min-height:20px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.2)}
+.reelWrap{position:relative;height:66px;margin:12px 0 4px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25)}
+.reelWrap:before{content:'';position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:linear-gradient(180deg,rgba(255,210,63,.25),#ffd23f,rgba(255,210,63,.25));z-index:3;box-shadow:0 0 12px rgba(255,210,63,.9)}
+.reel{display:flex;align-items:center;height:100%;will-change:transform}
+.reelItem{flex:0 0 96px;box-sizing:border-box;height:54px;margin:0 4px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:bold;letter-spacing:.4px;text-align:center;color:#fff;border-radius:8px;border:2px solid;padding:2px;line-height:1.25;background:rgba(0,0,0,.35)}
+@keyframes prizePop{0%{transform:scale(.5);opacity:0}60%{transform:scale(1.18)}100%{transform:scale(1);opacity:1}}
+.prize{animation:prizePop .5s ease-out}
+#shopClose{display:block;margin:12px auto 0;width:200px;text-align:center;padding:10px 0;border-radius:10px;font-weight:bold;letter-spacing:2px;cursor:pointer;user-select:none;-webkit-user-select:none;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.35);color:#fff}
+#shopBox .shopSec{color:#ffd23f;font-size:12px;letter-spacing:2px;margin:12px 0 6px;padding-bottom:4px;border-bottom:1px solid rgba(255,210,63,.3)}
+.wprev{display:block;width:170px;max-width:100%;height:auto;background:linear-gradient(160deg,#1b2230,#0a0d12);border:1px solid #2e3744;border-radius:8px;margin:6px 0 2px}
+.wbtn.buy{border-color:rgba(120,220,120,.7);background:rgba(30,120,40,.35);color:#9fe8a5}
 
-        // Основной игровой цикл
-        function gameLoop() {
-            if (!gameRunning) return;
-            update();
-            draw();
-            requestAnimationFrame(gameLoop);
-        }
+/* ---- ПРЕВЬЮ КАРТЫ ---- */
+#mapModal{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.78);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+#mapBox{width:min(86vw,340px);max-height:92vh;overflow:auto;background:rgba(15,18,28,.96);border:2px solid rgba(255,210,63,.8);border-radius:14px;padding:18px 16px;text-align:center;box-shadow:0 6px 30px rgba(0,0,0,.6)}
+#mapBox h2{color:#ffd23f;margin:0 0 4px;letter-spacing:3px;font-size:22px;text-shadow:0 0 14px rgba(255,200,60,.5)}
+#mapBox .msub{color:#aaa;font-size:11px;letter-spacing:2px;margin-bottom:10px}
+#mapCv{display:block;margin:0 auto 10px;image-rendering:pixelated;border:1px solid rgba(255,255,255,.25);border-radius:6px}
+#mapLegend{color:#999;font-size:10px;letter-spacing:1px;margin-bottom:12px}
+</style>
+<style>
+/* ===== GOLDA MOBILE — NEW UI THEME (перекрывает старые стили) ===== */
+*{ -webkit-tap-highlight-color: transparent; }
+html,body{ font-family:'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif; }
 
-        // Обновление состояния игры
-        function update() {
-            // Движение игрока (WASD)
-            if (keys['w']) { player.x += Math.cos(player.angle) * 0.1; player.y += Math.sin(player.angle) * 0.1; }
-            if (keys['s']) { player.x -= Math.cos(player.angle) * 0.1; player.y -= Math.sin(player.angle) * 0.1; }
-            if (keys['a']) { player.x += Math.sin(player.angle) * 0.1; player.y -= Math.cos(player.angle) * 0.1; }
-            if (keys['d']) { player.x -= Math.sin(player.angle) * 0.1; player.y += Math.cos(player.angle) * 0.1; }
+/* ---------- МЕНЮ ---------- */
+#menu{ background:
+  radial-gradient(1200px 700px at 50% -10%, rgba(255,190,60,.14), transparent 60%),
+  radial-gradient(900px 600px at 85% 110%, rgba(255,120,40,.10), transparent 60%),
+  linear-gradient(160deg,#0b0d12 0%,#12141c 55%,#0b0d12 100%) !important; }
+#menu .title, #msgTitle{ letter-spacing:.08em; text-shadow:0 0 28px rgba(255,196,64,.55),0 2px 0 #7a4a00; }
+#menu .sub, #msgSub{ color:#c9d2e3; }
 
-            // Поворот (мышь/стрелки)
-            player.angle += (keys['ArrowLeft'] ? -0.05 : 0) + (keys['ArrowRight'] ? 0.05 : 0);
+#menu .btn{
+  position:relative; overflow:hidden;
+  background:linear-gradient(180deg,#2a2f3d 0%,#1c2030 100%) !important;
+  border:1px solid rgba(255,196,64,.45) !important;
+  border-radius:14px !important;
+  color:#ffe9b0 !important; font-weight:700; letter-spacing:.04em;
+  box-shadow:0 4px 18px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
+  transition:transform .15s ease, box-shadow .2s ease, border-color .2s ease; }
+#menu .btn:hover{ transform:translateY(-2px); border-color:rgba(255,210,90,.9) !important;
+  box-shadow:0 6px 26px rgba(255,180,50,.25), inset 0 1px 0 rgba(255,255,255,.1); }
+#menu .btn:active{ transform:translateY(1px) scale(.99); }
+/* блик, пробегающий по кнопке */
+#menu .btn::after{ content:''; position:absolute; top:0; left:-60%; width:40%; height:100%;
+  background:linear-gradient(105deg,transparent,rgba(255,230,160,.18),transparent);
+  transform:skewX(-18deg); animation:shine 3.4s ease-in-out infinite; }
+@keyframes shine{ 0%,55%{left:-60%} 100%{left:130%} }
+/* map-title фикс */
 
-            // Стрельба (пробел)
-            if (keys[' '] && player.ammo > 0) {
-                player.ammo--;
-                // Простая логика попадания по врагу
-                enemies.forEach(enemy => {
-                    const dist = Math.sqrt((enemy.x - player.x)**2 + (enemy.y - player.y)**2);
-                    if (dist < 1) enemy.health -= 10;
-                });
-                keys[' '] = false; // Однократное нажатие
-            }
+#bPlay{
+  background:linear-gradient(180deg,#ffd764 0%,#f0a92c 55%,#c9821a 100%) !important;
+  color:#241a05 !important; border-color:#ffe28a !important; font-size:1.25em;
+  box-shadow:0 6px 30px rgba(255,180,50,.45), inset 0 1px 0 rgba(255,255,255,.55);
+  animation:pulse 1.9s ease-in-out infinite; }
+@keyframes pulse{ 0%,100%{ box-shadow:0 6px 30px rgba(255,180,50,.45), inset 0 1px 0 rgba(255,255,255,.55);}
+  50%{ box-shadow:0 6px 44px rgba(255,190,60,.75), inset 0 1px 0 rgba(255,255,255,.55);} }
+/* иконки кнопок через CSS — смена подписи карты их не сбрасывает */
+#bPlay::before{ content:'▶ '; }
+#bShop::before{ content:'🛒 '; }
+#bMap::before{ content:'🗺 '; }
+#bHelp::before{ content:'❓ '; }
 
-            // Перезарядка (R)
-            if (keys['r'] && player.reserve > 0) {
-                const reload = Math.min(30 - player.ammo, player.reserve);
-                player.ammo += reload;
-                player.reserve -= reload;
-                keys['r'] = false;
-            }
+#info{ background:rgba(16,18,26,.72) !important; border:1px solid rgba(255,255,255,.12) !important;
+  border-radius:14px; backdrop-filter:blur(8px); color:#d8e0ee; }
 
-            // Удаление убитых врагов
-            enemies = enemies.filter(e => e.health > 0);
+/* ---------- HUD В БОЮ ---------- */
+#hud{ font-family:inherit; }
+#hpwrap{ background:rgba(10,12,18,.65) !important; border:1px solid rgba(255,255,255,.18) !important;
+  border-radius:999px; overflow:hidden; backdrop-filter:blur(6px); box-shadow:inset 0 2px 6px rgba(0,0,0,.6); }
+#hpbar{ border-radius:999px; background:linear-gradient(90deg,#43d16a,#7ee08f) !important; position:relative;
+  transition:width .15s ease, background .3s ease; }
+#hpbar::after{ content:''; position:absolute; inset:0 55% 45% 4px; border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,255,255,.45),transparent); pointer-events:none; }
+#gold{ background:linear-gradient(180deg,#3a3f52,#232739) !important; border:1px solid rgba(255,196,64,.6) !important;
+  border-radius:999px; color:#ffd764 !important; font-weight:800; padding:6px 16px;
+  box-shadow:0 2px 12px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1); backdrop-filter:blur(6px); }
 
-            // Обновление UI
-            document.getElementById('health').textContent = player.health;
-            document.getElementById('ammo').textContent = player.ammo;
-            document.getElementById('reserve').textContent = player.reserve;
+/* ---------- МОБИЛЬНОЕ УПРАВЛЕНИЕ ---------- */
+#bFire,#bJump,#bGren,#bWpn{
+  background:rgba(28,31,42,.78) !important; border:1.5px solid rgba(255,210,90,.55) !important;
+  border-radius:50% !important; color:#ffe9b0 !important; font-weight:700;
+  box-shadow:0 4px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);
+  backdrop-filter:blur(6px); transition:transform .08s ease, background .15s ease; }
+#bFire{ background:rgba(150,40,40,.8) !important; border-color:rgba(255,120,110,.7) !important; }
+#bFire:active,#bJump:active,#bGren:active,#bWpn:active{ transform:scale(.93); background:rgba(58,48,24,.9) !important; }
+#joy{ background:rgba(255,255,255,.08) !important; border:1.5px solid rgba(255,255,255,.25) !important;
+  backdrop-filter:blur(4px); }
+#knob{ background:radial-gradient(circle at 35% 30%,#4a5470,#232739) !important;
+  border:1.5px solid rgba(255,210,90,.65) !important;
+  box-shadow:0 4px 14px rgba(0,0,0,.55), inset 0 2px 4px rgba(255,255,255,.18); }
 
-            // Конец игры
-            if (player.health <= 0 || enemies.length === 0) {
-                gameRunning = false;
-                alert(enemies.length === 0 ? "Победа!" : "Игра окончена!");
-            }
-        }
+/* ---------- МОДАЛКИ ---------- */
+#shopBox,#mapBox,#netBox,#caseBack{
+  background:linear-gradient(165deg,rgba(20,23,33,.96),rgba(13,15,22,.97)) !important;
+  border:1px solid rgba(255,196,64,.35) !important; border-radius:20px !important;
+  box-shadow:0 24px 70px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08); }
+#mapTitle{ color:#ffd764; letter-spacing:.06em; text-shadow:0 0 18px rgba(255,196,64,.4); }
 
-        // Отрисовка сцены
-        function draw() {
-            ctx.fillStyle = '#111';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+/* вкладки магазина — сегментный переключатель */
+.tabs, .tab{ border-radius:999px; }
+.tab{ background:transparent !important; color:#aab6cc !important; border:1px solid transparent !important;
+  transition:all .2s ease; }
+.tab.on{ background:linear-gradient(180deg,#ffd764,#f0a92c) !important; color:#241a05 !important; font-weight:800;
+  box-shadow:0 2px 14px rgba(255,180,50,.4); }
 
-            // Рисуем игрока (точка)
-            ctx.fillStyle = 'red';
-            ctx.beginPath();
-            ctx.arc(canvas.width/2, canvas.height/2, 5, 0, Math.PI*2);
-            ctx.fill();
+/* карточки оружия и кейсов */
+.wcard,.casecard,.loot{ background:linear-gradient(165deg,rgba(38,43,58,.85),rgba(24,27,38,.9)) !important;
+  border:1px solid rgba(255,255,255,.12) !important; border-radius:14px !important;
+  transition:transform .15s ease, border-color .2s ease, box-shadow .2s ease; }
+.wcard:hover,.casecard:hover{ transform:translateY(-3px); border-color:rgba(255,210,90,.6) !important;
+  box-shadow:0 10px 26px rgba(0,0,0,.5); }
+.wcard.sel,.casecard.sel,.wcard.cur,.wbtn.cur{ border-color:#ffd764 !important;
+  box-shadow:0 0 0 2px rgba(255,215,100,.45), 0 8px 24px rgba(255,180,50,.22); }
+.wname,.caseName{ color:#ffe9b0; font-weight:700; }
+.wdesc,.caseDesc{ color:#aab6cc; }
+#shopMoney{ background:linear-gradient(180deg,#3a3f52,#232739); border:1px solid rgba(255,196,64,.6);
+  border-radius:999px; color:#ffd764; font-weight:800; padding:5px 14px; }
 
-            // Рисуем врагов (квадраты)
-            enemies.forEach(enemy => {
-                const screenX = (enemy.x - player.x) * 20 + canvas.width/2;
-                const screenY = (enemy.y - player.y) * 20 + canvas.height/2;
-                ctx.fillStyle = 'green';
-                ctx.fillRect(screenX - 10, screenY - 10, 20, 20);
-            });
+/* кнопки покупки */
+.wbtn{ border-radius:999px !important; font-weight:700; transition:all .15s ease; }
+.wbtn.buy{ background:linear-gradient(180deg,#57d075,#2e9c4d) !important; color:#0c2213 !important;
+  border-color:#8ff0a8 !important; }
+.wbtn.own{ background:linear-gradient(180deg,#3c4356,#2a2f3f) !important; color:#c9d2e3 !important; }
+.wbtn.no{ background:linear-gradient(180deg,#a33f42,#7d2a2d) !important; color:#ffd9d9 !important; opacity:.9; }
+.wbtn:hover{ transform:translateY(-1px); filter:brightness(1.1); }
+.wbtn:active{ transform:scale(.97); }
 
-            // Прицел
-            ctx.strokeStyle = 'white';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(canvas.width/2 - 10, canvas.height/2);
-            ctx.lineTo(canvas.width/2 + 10, canvas.height/2);
-            ctx.moveTo(canvas.width/2, canvas.height/2 - 10);
-            ctx.lineTo(canvas.width/2, canvas.height/2 + 10);
-            ctx.stroke();
-        }
+/* рулетка кейса */
+.reelWrap,#caseRes{ background:rgba(10,12,18,.8) !important; border:1px solid rgba(255,196,64,.4) !important;
+  border-radius:14px; }
+.reelItem{ border-right:1px solid rgba(255,255,255,.08) !important; }
 
-        // Перезапуск игры
-        function restartGame() {
-            player = { x: 5, y: 5, angle: 0, health: 100, ammo: 30, reserve: 90 };
-            enemies = [{ x: 15, y: 15, health: 20 }];
-            gameRunning = true;
-            gameLoop();
-        }
-
-        // Запуск игры
-        restartGame();
-    </script>
-</body>
-</html>
+/* ---------- ОНЛАЙН-ПАНЕЛЬ ---------- */
+#netBox .net-title, #netBox b, #netLb{ color:#ffd764; }
+.nin{ background:rgba(10,12,18,.85) !important; border:1px solid rgba(255,255,255,.2) !important;
+  border-radius:10px !important; color:#eef2fa !important; padding:9px 12px; outline:none;
+  transition:border-color .2s ease, box-shadow .2s ease; }
+.nin:focus{ border-color:#ffd764 !important; box-shadow:0 0 0 3px rgba(255,196,64,.18); }
+.nbtn{ background:linear-gradient(180deg,#ffd764,#f0a92c) !important; color:#241a05 !important; font-weight:800;
+  border:
